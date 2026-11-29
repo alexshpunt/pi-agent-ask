@@ -210,6 +210,8 @@ Recovered panels wait for the native editor without replacing it. Drafts, skippe
 
 A visible background question panel holds a `herdr:blocked` indication. Hiding or deferring the panel releases this indication while preserving queued questions; reopening the panel restores it. Completion, cancellation, errors, disposal, and session changes release the panel's ownership. An active `wait_for_answers` holds its own waiting status until it completes, is deferred, is aborted, or is disposed. Other active waits keep Herdr blocked when the panel is hidden or finishes.
 
+For `agent:pending-work` snapshots, active foreground forms and unfinished background forms publish their short question prompts and start time. A normal submitted answer wakes the agent; cancellation does not. For a form owned by another extension, whether an answer wakes the agent depends on that owner's delivery choice and is reported as unknown. Completed forms are removed from the pending snapshot.
+
 ## Session question history
 
 Every valid `ask_user` tool call gets an extension-generated UUID `requestId`. Foreground results include it in `details`, `structuredContent`, and agent-facing text. Background receipts and completion wrappers use the same key. An individual question is addressed by `{ requestId, questionId }`, where `questionId` is its existing `id`. Repeated question IDs or Pi tool-call IDs do not overwrite requests.

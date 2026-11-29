@@ -71,6 +71,33 @@ export class BackgroundAskRuntime {
 		this.remoteAsk = remoteAsk;
 	}
 
+	activeToolCallIds(): Set<string> {
+		return new Set(
+			this.requests
+				.filter((request) => !request.completion)
+				.map((request) => request.toolCallId ?? request.requestId)
+		);
+	}
+
+	pendingWork() {
+		return this.requests
+			.filter((request) => !request.completion)
+			.map((request) => ({
+				kind: "question",
+				summary: request.params.questions
+					.map((question) => question.prompt)
+					.join("; "),
+				state: request.owner
+					? "awaiting answer (owner controls delivery)"
+					: "awaiting answer",
+				wakes: request.owner ? null : true,
+				...(!request.owner && { wakeOn: "an answer" }),
+				startedAt: Number.isFinite(request.startedAt)
+					? request.startedAt
+					: Date.now(),
+			}));
+	}
+
 	/** Track actual execution ancestry, never deriving ownership from the call ID's spelling. */
 	trackExecution(event: {
 		toolCallId: string;
@@ -113,6 +140,7 @@ export class BackgroundAskRuntime {
 				presentSingleAsMulti,
 			});
 			this.requests.push({
+				startedAt: Date.now(),
 				requestId,
 				toolCallId,
 				parentToolCallId,

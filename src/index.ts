@@ -21,6 +21,37 @@ export default function askExtension(pi: ExtensionAPI) {
 		remoteAsk.disposeAll();
 	});
 	const backgroundAsk = createBackgroundAskRuntime(pi, remoteAsk);
+	pi.on("session_shutdown", () => removePendingPublisher());
+	const removePendingPublisher = pi.events.on(
+		"agent:pending-work",
+		(value: unknown) => {
+			if (!value || typeof value !== "object") {
+				return;
+			}
+			const request = value as { version?: unknown; add?: unknown };
+			if (request.version !== 1 || typeof request.add !== "function") {
+				return;
+			}
+			const add = request.add as (
+				item: ReturnType<typeof backgroundAsk.pendingWork>[number]
+			) => void;
+			const queued = backgroundAsk.activeToolCallIds();
+			const foreground = remoteAsk
+				.pendingFlows()
+				.filter((flow) => !(flow.toolCallId && queued.has(flow.toolCallId)))
+				.map((flow) => ({
+					kind: "question",
+					summary: flow.questions.map((question) => question.prompt).join("; "),
+					state: "awaiting answer",
+					wakes: true,
+					wakeOn: "an answer",
+					startedAt: flow.createdAt,
+				}));
+			for (const item of [...backgroundAsk.pendingWork(), ...foreground]) {
+				add(item);
+			}
+		}
+	);
 	registerBackgroundAnswerRenderer(pi);
 	registerExtensionAsk(pi, backgroundAsk);
 	const mode = new AskModeController(getAskConfigStore(), (backgroundOnly) => {

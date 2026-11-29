@@ -357,6 +357,27 @@ export default function surfaceQueueDriver(pi: ExtensionAPI): void {
 				});
 			}
 			await until(() => started.includes(first), "First form did not open");
+			const pending: Array<{
+				summary: string;
+				wakes: boolean | null;
+				wakeOn?: string;
+			}> = [];
+			pi.events.emit("agent:pending-work", {
+				version: 1,
+				add: (item: {
+					summary: string;
+					wakes: boolean | null;
+					wakeOn?: string;
+				}) => pending.push(item),
+			});
+			assert.equal(
+				pending.filter((item) => item.summary === `Choose ${first}`).length,
+				1
+			);
+			const firstPending = pending.find(
+				(item) => item.summary === `Choose ${first}`
+			);
+			if (firstPending?.wakes === true) assert.ok(firstPending.wakeOn);
 			await prepareDraft(action, ctx);
 			if (backgroundFirst) {
 				foreground = ctx.executeTool("ask_user", form(second, false), {
@@ -385,6 +406,14 @@ export default function surfaceQueueDriver(pi: ExtensionAPI): void {
 				);
 				assert.equal((await foreground)?.isError, false);
 			}
+			await until(() => {
+				const items: unknown[] = [];
+				pi.events.emit("agent:pending-work", {
+					version: 1,
+					add: (item: unknown) => items.push(item),
+				});
+				return items.length === 0;
+			}, "Completed questions remain in the pending snapshot");
 		} finally {
 			controller.abort();
 			cancelActive();
