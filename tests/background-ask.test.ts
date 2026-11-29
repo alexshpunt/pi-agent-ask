@@ -198,6 +198,7 @@ test("pending snapshot follows queued forms and removes them on completion", asy
 		const [item] = h.runtime.pendingWork();
 		assert.equal(item.summary, params.questions[0].prompt);
 		assert.equal(item.wakes, true);
+		assert.ok(item.wakeOn);
 		assert.ok(item.startedAt && item.startedAt <= Date.now());
 		h.runtime.enqueue(
 			"owned",

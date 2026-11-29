@@ -44,6 +44,7 @@ export default function askExtension(pi: ExtensionAPI) {
 					summary: flow.questions.map((question) => question.prompt).join("; "),
 					state: "awaiting answer",
 					wakes: true,
+					wakeOn: "an answer",
 					startedAt: flow.createdAt,
 				}));
 			for (const item of [...backgroundAsk.pendingWork(), ...foreground]) {

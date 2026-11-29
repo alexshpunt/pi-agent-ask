@@ -91,6 +91,7 @@ export class BackgroundAskRuntime {
 					? "awaiting answer (owner controls delivery)"
 					: "awaiting answer",
 				wakes: request.owner ? null : true,
+				...(!request.owner && { wakeOn: "an answer" }),
 				startedAt: Number.isFinite(request.startedAt)
 					? request.startedAt
 					: Date.now(),
