@@ -80,6 +80,7 @@ export interface RemoteAskFlowInput extends RemoteAskFlowOptions {
 }
 
 interface ActiveRemoteAskFlow extends RemoteAskFlowInput {
+	createdAt: number;
 	flowId: string;
 }
 
@@ -95,6 +96,11 @@ export interface RemoteAskFlowHandle {
 
 export interface RemoteAskRuntime {
 	disposeAll: () => void;
+	pendingFlows: () => Array<{
+		toolCallId?: string;
+		questions: AskQuestion[];
+		createdAt: number;
+	}>;
 	startFlow: (flow: RemoteAskFlowInput) => RemoteAskFlowHandle;
 }
 
@@ -107,6 +113,7 @@ export function createRemoteAskRuntime(events: EventBus): RemoteAskRuntime {
 	});
 
 	return {
+		pendingFlows: () => [...activeFlows.values()],
 		disposeAll() {
 			activeFlows.clear();
 			unsubscribeSubmit();
@@ -157,7 +164,7 @@ function startRemoteAskFlow(
 ): RemoteAskFlowHandle {
 	const flowId = createFlowId(flow.toolCallId);
 	let completed = false;
-	activeFlows.set(flowId, { ...flow, flowId });
+	activeFlows.set(flowId, { ...flow, flowId, createdAt: Date.now() });
 	queueMicrotask(() => {
 		if (completed || !activeFlows.has(flowId)) {
 			return;

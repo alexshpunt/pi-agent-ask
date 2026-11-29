@@ -78,6 +78,7 @@ export interface QueuedRequest {
 	parentToolCallId?: string;
 	presentSingleAsMulti: boolean;
 	requestId: string;
+	startedAt?: number;
 	/** Original Pi tool-call identity, distinct from the generated journal key. */
 	toolCallId?: string;
 }
@@ -157,7 +158,12 @@ function queuedRequest(entry: SessionEntry): QueuedRequest | undefined {
 	) {
 		return;
 	}
-	return { ...data, delivered: false };
+	const startedAt = Date.parse(entry.timestamp);
+	return {
+		...data,
+		delivered: false,
+		startedAt: Number.isFinite(startedAt) ? startedAt : Date.now(),
+	};
 }
 
 function completedAnswer(entry: SessionEntry): QueuedAnswer | undefined {

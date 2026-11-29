@@ -190,6 +190,36 @@ function harness() {
 	};
 }
 
+test("pending snapshot follows queued forms and removes them on completion", async () => {
+	const h = harness();
+	try {
+		assert.deepEqual(h.runtime.pendingWork(), []);
+		h.runtime.enqueue("pending", params, h.ctx as never, false);
+		const [item] = h.runtime.pendingWork();
+		assert.equal(item.summary, params.questions[0].prompt);
+		assert.equal(item.wakes, true);
+		assert.ok(item.startedAt && item.startedAt <= Date.now());
+		h.runtime.enqueue(
+			"owned",
+			params,
+			h.ctx as never,
+			false,
+			undefined,
+			"fixture-owner"
+		);
+		assert.equal(h.runtime.pendingWork()[1].wakes, null);
+		await tick();
+		h.forms[0](answer);
+		await tick();
+		assert.equal(h.runtime.pendingWork().length, 1);
+		h.forms[1](answer);
+		await tick();
+		assert.deepEqual(h.runtime.pendingWork(), []);
+	} finally {
+		h.runtime.dispose();
+	}
+});
+
 test("a branch restore during config loading cannot mount the abandoned background form", async () => {
 	const h = harness();
 	const store = getAskConfigStore();
