@@ -26,7 +26,7 @@ const result: AskResult = { cancelled: false, answers: {}, questions: [] };
 test("dragging question text with the ordinary editor focused highlights and copies it", async () => {
 	let input: (data: string) => void = nothing;
 	let copied: string | undefined;
-	const terminal: Terminal = {
+	const terminal = {
 		columns: 80,
 		rows: 24,
 		kittyProtocolActive: false,
@@ -45,7 +45,7 @@ test("dragging question text with the ordinary editor focused highlights and cop
 		setTitle: nothing,
 		setProgress: nothing,
 		setProgramStatus: nothing,
-	};
+	} satisfies Terminal & { setProgramStatus: () => void };
 	const tui = new SelectionTui(terminal, false, undefined, {
 		copySelection(text) {
 			copied = text;
