@@ -377,7 +377,9 @@ export default function surfaceQueueDriver(pi: ExtensionAPI): void {
 			const firstPending = pending.find(
 				(item) => item.summary === `Choose ${first}`
 			);
-			if (firstPending?.wakes === true) assert.ok(firstPending.wakeOn);
+			if (firstPending?.wakes === true) {
+				assert.ok(firstPending.wakeOn);
+			}
 			await prepareDraft(action, ctx);
 			if (backgroundFirst) {
 				foreground = ctx.executeTool("ask_user", form(second, false), {
