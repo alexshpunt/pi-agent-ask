@@ -1,3 +1,7 @@
+# [2.2.2](https://github.com/alexshpunt/pi-agent-ask/compare/v2.2.1...v2.2.2) (2026-12-04)
+
+- Select and copy text in a background question without moving focus out of the message editor. A normal click still focuses the question.
+
 # [2.2.1](https://github.com/alexshpunt/pi-agent-ask/compare/v2.2.0...v2.2.1) (2026-11-25)
 
 - When an `ask_user` question arrives while Stereo View settings or another Pi dialog has keyboard focus, the question waits. Press `Esc` to close the dialog, then answer the question. `Esc` still cancels an untouched question when the form itself has focus.

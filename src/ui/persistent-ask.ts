@@ -286,13 +286,8 @@ class QuestionPanel implements PersistentAskHandle {
 	private focusFromMouse(
 		event: TuiMouseEvent
 	): TuiMouseEventResult | undefined {
-		if (event.button !== "left") {
-			return;
-		}
-		if (event.type === "press") {
-			return { handled: true, render: false };
-		}
-		if (event.type !== "click") {
+		// Let the host start text selection on press. Only a completed click takes focus.
+		if (event.button !== "left" || event.type !== "click") {
 			return;
 		}
 		this.overlay?.focus();
