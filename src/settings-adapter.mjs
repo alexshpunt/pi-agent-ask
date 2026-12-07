@@ -501,6 +501,7 @@ export const schema = {
 		description:
 			"Choose how Pi presents questions, keeps drafts and alerts you.",
 		storage: "extensions/pi-agent-ask.json in the agent folder",
+		icon: "bell",
 	},
 	scopes: ["global", "project"],
 	sections,
