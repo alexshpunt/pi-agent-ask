@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { imageSize } from "./image-size.ts";
 
 /**
  * Staged answer images of the GUI bridge (LPT-2301, ask bridge v1 "Images").
@@ -36,15 +37,24 @@ type Json = Record<string, unknown>;
 
 export interface StagedImageInfo {
 	bytes: number;
+	/** Pixel size, when the header could be read. */
+	height?: number;
 	id: string;
 	mimeType: string;
 	sha256: string;
+	width?: number;
 }
 
 interface Staged {
 	chars: number;
 	chunks: Map<number, string>;
-	complete?: { bytes: number; data: string; sha256: string };
+	complete?: {
+		bytes: number;
+		data: string;
+		height?: number;
+		sha256: string;
+		width?: number;
+	};
 	count: number;
 	mimeType: string;
 }
@@ -83,6 +93,9 @@ export class ImageStage {
 					mimeType: image.mimeType,
 					bytes: image.complete.bytes,
 					sha256: image.complete.sha256,
+					...(image.complete.width
+						? { width: image.complete.width, height: image.complete.height }
+						: {}),
 				});
 			}
 		}
@@ -316,7 +329,14 @@ export class ImageStage {
 			}
 			parts.push(part);
 		}
-		const data = parts.join("");
+		return this.finish(parts.join(""), image.mimeType);
+	}
+
+	/** Check a whole base64 image and measure it. */
+	private finish(
+		data: string,
+		mimeType: string
+	): { error: Json } | { complete: NonNullable<Staged["complete"]> } {
 		if (!BASE64_CHUNK.test(data) || data.length % 4 !== 0) {
 			return error("bad-request", "The image is not valid base64");
 		}
@@ -324,10 +344,69 @@ export class ImageStage {
 		if (bytes > ASK_IMAGE_LIMITS.imageBytes) {
 			return error("too-large", "The image is too large");
 		}
-		const sha256 = createHash("sha256")
-			.update(Buffer.from(data, "base64"))
-			.digest("hex");
-		return { complete: { data, bytes, sha256 } };
+		const raw = Buffer.from(data, "base64");
+		const size = imageSize(raw, mimeType);
+		return {
+			complete: {
+				data,
+				bytes,
+				sha256: createHash("sha256").update(raw).digest("hex"),
+				...(size ?? {}),
+			},
+		};
+	}
+
+	/**
+	 * Stage a whole image the extension itself holds (the clipboard read on Pi's machine). The id is made here when none is
+	 * given. Returns the image's info, or an error when it is invalid, too large or does not fit the flow's room.
+	 */
+	add(
+		flowId: string,
+		image: { data: string; id?: string; mimeType: string }
+	): { error: Json } | { image: StagedImageInfo } {
+		if (!MIME_TYPES.has(image.mimeType)) {
+			return error("bad-request", "The image type is not supported");
+		}
+		const id = image.id ?? randomUUID();
+		if (!ID_PATTERN.test(id)) {
+			return error("bad-request", "imageId is not valid");
+		}
+		const done = this.finish(image.data, image.mimeType);
+		if ("error" in done) {
+			return done;
+		}
+		let images = this.flows.get(flowId);
+		if (!images) {
+			images = new Map();
+			this.flows.set(flowId, images);
+		}
+		if (!images.has(id) && images.size >= ASK_IMAGE_LIMITS.imagesPerFlow) {
+			return error("too-many", "Too many images are staged for this form");
+		}
+		if (this.chars(images) + image.data.length > ASK_IMAGE_LIMITS.flowChars) {
+			return error(
+				"too-large",
+				"Too many image bytes are staged for this form"
+			);
+		}
+		images.set(id, {
+			mimeType: image.mimeType,
+			count: 1,
+			chunks: new Map(),
+			chars: image.data.length,
+			complete: done.complete,
+		});
+		return {
+			image: {
+				id,
+				mimeType: image.mimeType,
+				bytes: done.complete.bytes,
+				sha256: done.complete.sha256,
+				...(done.complete.width
+					? { width: done.complete.width, height: done.complete.height }
+					: {}),
+			},
+		};
 	}
 }
 

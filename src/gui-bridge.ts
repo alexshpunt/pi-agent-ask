@@ -15,7 +15,7 @@ import {
 	type RemoteAskCompletedEvent,
 	type RemoteAskSubmitResultEvent,
 } from "./remote-ask.ts";
-import type { AskQuestion } from "./types.ts";
+import type { AskImage, AskQuestion } from "./types.ts";
 
 /**
  * Ask bridge v1 (LPT-2296 spike): the private channel between this extension and the GUI v2 broker
@@ -118,14 +118,19 @@ export class AskGuiBridge {
 	private readonly events: EventBus;
 	private readonly session: () => string | null;
 
+	private readonly readClipboard: () => Promise<AskImage | null>;
+
 	constructor(
 		endpoint: Endpoint,
 		events: EventBus,
-		session: () => string | null
+		session: () => string | null,
+		readClipboard: () => Promise<AskImage | null> = async () =>
+			(await import("./clipboard-image.ts")).readClipboardImage()
 	) {
 		this.endpoint = endpoint;
 		this.events = events;
 		this.session = session;
+		this.readClipboard = readClipboard;
 		this.unsubscribe.push(
 			events.on(PI_ASK_EXTERNAL_UI_EVENT, (data: unknown) =>
 				this.negotiate(data as ExternalAskConnection)
@@ -415,6 +420,10 @@ export class AskGuiBridge {
 			});
 			return;
 		}
+		if (request.op === "image-paste") {
+			this.paste(requestId, request);
+			return;
+		}
 		this.inFlight++;
 		try {
 			const outcome = this.handle(request);
@@ -427,6 +436,58 @@ export class AskGuiBridge {
 		} finally {
 			this.inFlight--;
 		}
+	}
+
+	/**
+	 * `image-paste`: read the clipboard image on Pi's machine (as the TUI does) and stage it as `imageId`, a name the view made.
+	 * The same `imageId` again is the lost reply: it names the staged image and never reads the clipboard twice.
+	 */
+	private paste(requestId: string, request: Json): void {
+		const flowId = typeof request.flowId === "string" ? request.flowId : "";
+		const imageId = typeof request.imageId === "string" ? request.imageId : "";
+		const refuse = (error: Json) => this.reply(requestId, undefined, error);
+		if (!this.flows.has(flowId)) {
+			refuse(this.closedError(flowId, "").error as Json);
+			return;
+		}
+		const known = this.images.list(flowId).find((item) => item.id === imageId);
+		if (known) {
+			this.reply(requestId, { image: known });
+			return;
+		}
+		if (this.inFlight >= ASK_BRIDGE_LIMITS.requests) {
+			refuse({ code: "busy", message: "Too many requests" });
+			return;
+		}
+		this.inFlight++;
+		this.readClipboard()
+			.then((image) => {
+				if (!image) {
+					refuse({ code: "no-image", message: "The clipboard holds no image" });
+					return;
+				}
+				const flow = this.flows.get(flowId);
+				if (!flow) {
+					refuse(this.closedError(flowId, "").error as Json);
+					return;
+				}
+				const staged = this.images.add(flowId, { ...image, id: imageId });
+				if ("error" in staged) {
+					refuse(staged.error);
+					return;
+				}
+				this.sendFlow(flow);
+				this.reply(requestId, { image: staged.image });
+			})
+			.catch((error: unknown) =>
+				refuse({
+					code: "clipboard-failed",
+					message: error instanceof Error ? error.message : "Clipboard failed",
+				})
+			)
+			.finally(() => {
+				this.inFlight--;
+			});
 	}
 
 	private reply(requestId: string, result?: Json, error?: Json): void {
