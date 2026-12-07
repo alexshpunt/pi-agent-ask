@@ -23,6 +23,7 @@ import { AskQueuedSchema } from "./background-ask-state.ts";
 import { getAskConfigStore } from "./config/store.ts";
 import { resolveContextFiles } from "./context-files.ts";
 import { connectExternalAskUi, runExternalAskFlow } from "./external-ui.ts";
+import { reserveUserWait } from "./herdr-wait-state.ts";
 import type { RemoteAskRuntime } from "./remote-ask.ts";
 import { AskOutputSchema, toAskOutput } from "./result-schema.ts";
 import { AskBackgroundOnlyParamsSchema, AskParamsSchema } from "./schema.ts";
@@ -135,6 +136,38 @@ async function executeAskTool(
 	input: AskParams,
 	signal: AbortSignal | undefined,
 	_onUpdate: unknown,
+	ctx: ExtensionContext,
+	remoteAsk?: RemoteAskRuntime,
+	backgroundAsk?: BackgroundAskRuntime,
+	isBackgroundOnly: () => boolean = () => false
+) {
+	// A foreground call holds an already blocked status from the moment the tool starts, not after loading its contexts and
+	// settings: a queued form that is answered in between would otherwise let the status drop to idle for a moment.
+	const endBlocked =
+		ctx.mode === "tui" && !input.background && !isBackgroundOnly()
+			? reserveUserWait(pi.events)
+			: undefined;
+	try {
+		return await executeValidatedAsk(
+			pi,
+			toolCallId,
+			input,
+			signal,
+			ctx,
+			remoteAsk,
+			backgroundAsk,
+			isBackgroundOnly
+		);
+	} finally {
+		endBlocked?.();
+	}
+}
+
+async function executeValidatedAsk(
+	pi: Pick<ExtensionAPI, "appendEntry" | "events">,
+	toolCallId: string,
+	input: AskParams,
+	signal: AbortSignal | undefined,
 	ctx: ExtensionContext,
 	remoteAsk?: RemoteAskRuntime,
 	backgroundAsk?: BackgroundAskRuntime,
