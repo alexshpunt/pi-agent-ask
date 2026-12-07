@@ -186,7 +186,7 @@ Third-party bridges own their UI policy and value mappings. They must use explic
 
 ### Extended response
 
-A bridge that carries the whole TUI form can also send, on the same `answer` response: `answers[id].customImages`, `noteImages` and `optionNoteImages` (`{ id, mimeType, data }` with base64 data), `skipped: string[]` (questions the user skipped on purpose; never treated as answers) and a final review `comment`. A cancel can carry a `comment` too. Limits (`REMOTE_ASK_LIMITS` in `src/remote-ask.ts`): 64 Ki code units of text per editor, 5 images per editor, 8 MiB per image and 24 MiB per answer; PNG, JPEG, GIF or WebP. Anything over a limit is an `invalid_answer` and the form stays open.
+A bridge that carries the whole TUI form can also send, on the same `answer` response: `answers[id].customImages`, `noteImages` and `optionNoteImages` (`{ id, mimeType, data }` with base64 data), `skipped: string[]` (questions the user skipped on purpose; never treated as answers) and a final review `comment`. `types: { "<questionId>": "single" | "multi" }` is the type the user presented a question as (the TUI's type key): it is applied before the skips and the answers are validated, so the answer must fit the new type, and the result lists the requested `type` plus `presentedType` as in the TUI. A type equal to the current one and the type of a skipped question change nothing; an unknown question id or another value is an `invalid_answer`. A cancel can carry a `comment` too. Limits (`REMOTE_ASK_LIMITS` in `src/remote-ask.ts`): 64 Ki code units of text per editor, 5 images per editor, 8 MiB per image and 24 MiB per answer; PNG, JPEG, GIF or WebP. Anything over a limit is an `invalid_answer` and the form stays open.
 
 ## Private GUI bridge
 
