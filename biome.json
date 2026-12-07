@@ -63,6 +63,20 @@
         "rules": {
           "complexity": {
             "noExcessiveLinesPerFunction": "off"
+          },
+          "performance": {
+            "useTopLevelRegex": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["tests/settings-adapter.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useConsistentArrayType": "off",
+            "useNamingConvention": "off"
           }
         }
       }
@@ -74,6 +88,10 @@
           "complexity": {
             "noExcessiveCognitiveComplexity": "off",
             "noExcessiveLinesPerFunction": "off"
+          },
+          "performance": {
+            "noDelete": "off",
+            "useTopLevelRegex": "off"
           },
           "style": {
             "noDefaultExport": "off",

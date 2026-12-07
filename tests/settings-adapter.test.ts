@@ -86,6 +86,8 @@ class TestError extends Error {
 	}
 }
 
+type KeyBlock = Record<string, Record<string, string[]>>;
+
 interface Row {
 	default: unknown;
 	id: string;
@@ -270,14 +272,17 @@ scenario(
 scenario(
 	"writing every default gives the extension's default config",
 	async () => {
-		for (const row of rows) await set(row.id, row.default);
+		for (const row of rows) {
+			await set(row.id, row.default);
+		}
 		assert.deepEqual(
 			await new AskConfigStore(globalFile()).getConfig(),
 			DEFAULT_ASK_CONFIG
 		);
 		const { values } = await read();
-		for (const row of rows)
+		for (const row of rows) {
 			assert.equal(values[row.id].overridden, false, row.id);
+		}
 	}
 );
 
@@ -486,37 +491,27 @@ scenario(
 		let compared = 0;
 		for (const row of rows.filter(
 			(candidate) =>
-				candidate.type === "list" && candidate.section !== "notifications"
+				candidate.type === "list" && !candidate.id.startsWith("notifications.")
 		)) {
 			const dot = row.id.indexOf(".");
 			const [context, action] = [row.id.slice(0, dot), row.id.slice(dot + 1)];
 			for (const keys of candidates) {
 				await rm(globalFile(), { force: true });
-				const block = structuredClone(DEFAULT_ASK_KEYMAPS) as Record<
-					string,
-					Record<string, string[]>
-				>;
+				const block = structuredClone(
+					DEFAULT_ASK_KEYMAPS
+				) as unknown as KeyBlock;
 				block[context][action] = keys;
-				const expected = normalizeConfiguredKeymaps(block).ok;
+				const extension = normalizeConfiguredKeymaps(block);
 				const accepted = await set(row.id, keys).then(
 					() => true,
 					() => false
 				);
-				assert.equal(accepted, expected, `${row.id} = ${keys.join(" ")}`);
-				if (accepted) {
+				assert.equal(accepted, extension.ok, `${row.id} = ${keys.join(" ")}`);
+				if (accepted && extension.ok) {
 					const store = await new AskConfigStore(globalFile()).getConfig();
 					assert.deepEqual(
-						(
-							store.keymaps as unknown as Record<
-								string,
-								Record<string, string[]>
-							>
-						)[context][action],
-						(
-							normalizeConfiguredKeymaps(block) as {
-								keymaps: Record<string, Record<string, string[]>>;
-							}
-						).keymaps[context][action]
+						(store.keymaps as unknown as KeyBlock)[context][action],
+						(extension.keymaps as unknown as KeyBlock)[context][action]
 					);
 				}
 				compared += 1;
@@ -555,11 +550,14 @@ scenario(
 			assert.equal(error?.code, "INVALID_VALUE", `${rowId} ${keys.join()}`);
 			assert.equal(error?.details?.index, index, `${rowId} ${keys.join()}`);
 			assert.equal(error?.details?.conflictsWith, conflictsWith);
-			for (const key of keys)
+			for (const key of keys) {
 				assert.ok(
-					!JSON.stringify(error).includes(`"${key}"`) &&
-						!String(error?.message).includes(key)
+					!(
+						JSON.stringify(error).includes(`"${key}"`) ||
+						String(error?.message).includes(key)
+					)
 				);
+			}
 		}
 		assert.equal(await readFile(globalFile(), "utf8"), text);
 	}

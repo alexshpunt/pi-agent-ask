@@ -140,18 +140,24 @@ const MODIFIERS = {
 
 function normalizeKeyId(raw) {
 	const input = raw.trim();
-	if (!input) return undefined;
+	if (!input) {
+		return;
+	}
 	const parts = input
 		.toLowerCase()
 		.split("+")
 		.map((part) => part.trim())
 		.filter(Boolean);
-	if (parts.length === 0) return undefined;
+	if (parts.length === 0) {
+		return;
+	}
 	const base = KEY_ALIASES[parts.at(-1)] ?? parts.at(-1);
 	const modifiers = new Set();
 	for (const part of parts.slice(0, -1)) {
 		const modifier = MODIFIERS[part];
-		if (!modifier) return undefined;
+		if (!modifier) {
+			return;
+		}
 		modifiers.add(modifier);
 	}
 	if (
@@ -162,8 +168,9 @@ function normalizeKeyId(raw) {
 			FUNCTION_KEY.test(base) ||
 			SPECIAL.has(base)
 		)
-	)
-		return undefined;
+	) {
+		return;
+	}
 	return [
 		...MODIFIER_ORDER.filter((modifier) => modifiers.has(modifier)),
 		base,
@@ -180,18 +187,20 @@ function keymapProblem(keymaps) {
 	for (const context of CONTEXTS) {
 		const seen = new Map();
 		for (const { action, key } of flatten(keymaps[context])) {
-			if (RESERVED.has(key))
+			if (RESERVED.has(key)) {
 				return {
 					reason:
 						"The number keys 1 to 9 are fixed shortcuts and cannot be used.",
 					action: `${context}.${action}`,
 				};
-			if (seen.has(key))
+			}
+			if (seen.has(key)) {
 				return {
 					reason: `Two actions in this group use the same key (${context}.${seen.get(key)} and ${context}.${action}).`,
 					action: `${context}.${action}`,
 					conflictsWith: `${context}.${seen.get(key)}`,
 				};
+			}
 			seen.set(key, action);
 		}
 	}
@@ -202,23 +211,26 @@ function keymapProblem(keymaps) {
 		(name) => name !== "global" && name !== "settingsModal"
 	)) {
 		for (const { action, key } of flatten(keymaps[context])) {
-			if (globals.has(key))
+			if (globals.has(key)) {
 				return {
 					reason: `A global shortcut already uses this key (${globals.get(key)} and ${context}.${action}).`,
 					action: `${context}.${action}`,
 					conflictsWith: globals.get(key),
 				};
+			}
 		}
 	}
-	return undefined;
+	return;
 }
 
 /** What the extension makes of a saved `keymaps` value: its keymaps, or the defaults when it would refuse them. */
 function effectiveKeymaps(saved) {
-	if (saved === undefined || saved === null)
+	if (saved === undefined || saved === null) {
 		return { keymaps: structuredClone(DEFAULT_KEYMAPS), valid: true };
-	if (typeof saved !== "object" || Array.isArray(saved))
+	}
+	if (typeof saved !== "object" || Array.isArray(saved)) {
 		return { keymaps: structuredClone(DEFAULT_KEYMAPS), valid: false };
+	}
 	const keymaps = {};
 	for (const context of CONTEXTS) {
 		const rawContext = saved[context];
@@ -226,20 +238,25 @@ function effectiveKeymaps(saved) {
 			!rawContext ||
 			typeof rawContext !== "object" ||
 			Array.isArray(rawContext)
-		)
+		) {
 			return { keymaps: structuredClone(DEFAULT_KEYMAPS), valid: false };
+		}
 		keymaps[context] = {};
 		for (const action of Object.keys(DEFAULT_KEYMAPS[context])) {
 			const raw = rawContext[action];
 			const list = typeof raw === "string" ? [raw] : raw;
-			if (!Array.isArray(list) || list.length === 0)
+			if (!Array.isArray(list) || list.length === 0) {
 				return { keymaps: structuredClone(DEFAULT_KEYMAPS), valid: false };
+			}
 			const keys = [];
 			for (const item of list) {
 				const key = typeof item === "string" ? normalizeKeyId(item) : undefined;
-				if (key === undefined)
+				if (key === undefined) {
 					return { keymaps: structuredClone(DEFAULT_KEYMAPS), valid: false };
-				if (!keys.includes(key)) keys.push(key);
+				}
+				if (!keys.includes(key)) {
+					keys.push(key);
+				}
 			}
 			keymaps[context][action] = keys;
 		}
@@ -265,8 +282,9 @@ const channelText = (channel) =>
 
 /** The channels the extension would run for a saved value, and whether it skipped some. */
 function effectiveChannels(saved) {
-	if (!Array.isArray(saved))
+	if (!Array.isArray(saved)) {
 		return { channels: [...DEFAULT_NOTIFICATIONS.channels], skipped: false };
+	}
 	const usable = saved.filter(isUsableChannel);
 	return usable.length > 0
 		? {
@@ -280,7 +298,9 @@ function effectiveChannels(saved) {
 }
 
 function parseChannel(item) {
-	if (NAMED_CHANNELS.includes(item)) return item;
+	if (NAMED_CHANNELS.includes(item)) {
+		return item;
+	}
 	const command = /^command:\s*(\S.*)$/.exec(item);
 	return command ? { type: "command", command: command[1] } : undefined;
 }
@@ -489,7 +509,9 @@ export const schema = {
 // ---- Files --------------------------------------------------------------------------------------------------------
 const fail = (ctx, code, message, details) => {
 	const Error_ = ctx.SettingsError;
-	if (!Error_) throw Object.assign(new Error(message), { code });
+	if (!Error_) {
+		throw Object.assign(new Error(message), { code });
+	}
 	throw new Error_(code, message, details);
 };
 
@@ -515,7 +537,9 @@ const sameList = (a, b) =>
 
 /** The global file the way the extension's schema (version 5) reads it; anything else it would refuse. */
 function checkGlobal(ctx, object, exists) {
-	if (!exists) return;
+	if (!exists) {
+		return;
+	}
 	const version = object.schemaVersion;
 	if (Number.isInteger(version) && version < SCHEMA_VERSION) {
 		fail(
@@ -531,41 +555,56 @@ function checkGlobal(ctx, object, exists) {
 			"STORE_INVALID",
 			`Ask User cannot read its config file (${reason}); fix or delete it first. Nothing was changed.`
 		);
-	if (version !== SCHEMA_VERSION) bad("unsupported schema version");
+	if (version !== SCHEMA_VERSION) {
+		bad("unsupported schema version");
+	}
 	if (object.behaviour !== undefined) {
-		if (!isRecord(object.behaviour)) bad("behaviour");
-		for (const key of Object.keys(DEFAULT_BEHAVIOUR))
+		if (!isRecord(object.behaviour)) {
+			bad("behaviour");
+		}
+		for (const key of Object.keys(DEFAULT_BEHAVIOUR)) {
 			if (
 				object.behaviour[key] !== undefined &&
 				typeof object.behaviour[key] !== "boolean"
-			)
+			) {
 				bad(`behaviour.${key}`);
+			}
+		}
 	}
 	if (object.notifications !== undefined) {
-		if (!isRecord(object.notifications)) bad("notifications");
+		if (!isRecord(object.notifications)) {
+			bad("notifications");
+		}
 		if (
 			object.notifications.enabled !== undefined &&
 			typeof object.notifications.enabled !== "boolean"
-		)
+		) {
 			bad("notifications.enabled");
+		}
 		const channels = object.notifications.channels;
 		if (
 			channels !== undefined &&
-			(!Array.isArray(channels) ||
-				!channels.every(
+			!(
+				Array.isArray(channels) &&
+				channels.every(
 					(channel) =>
 						NAMED_CHANNELS.includes(channel) || isCommandChannel(channel)
-				))
-		)
+				)
+			)
+		) {
 			bad("notifications.channels");
+		}
 	}
 	if (object.keymaps !== undefined) {
 		if (
-			!isRecord(object.keymaps) ||
-			!CONTEXTS.every((context) => isRecord(object.keymaps[context]))
-		)
+			!(
+				isRecord(object.keymaps) &&
+				CONTEXTS.every((context) => isRecord(object.keymaps[context]))
+			)
+		) {
 			bad("keymaps");
-		for (const context of CONTEXTS)
+		}
+		for (const context of CONTEXTS) {
 			for (const value of Object.values(object.keymaps[context])) {
 				if (
 					!(
@@ -573,27 +612,34 @@ function checkGlobal(ctx, object, exists) {
 						(Array.isArray(value) &&
 							value.every((item) => typeof item === "string"))
 					)
-				)
+				) {
 					bad("keymaps");
+				}
 			}
+		}
 	}
 }
 
 /** The project file the way the extension reads it: an object whose `behaviour.backgroundOnly`, if any, is a boolean. */
 function checkProject(ctx, object, exists) {
-	if (!exists) return;
+	if (!exists) {
+		return;
+	}
 	const bad = () =>
 		fail(
 			ctx,
 			"STORE_INVALID",
 			"Ask User cannot read this project's config file; fix or delete it first. Nothing was changed."
 		);
-	if (object.behaviour !== undefined && !isRecord(object.behaviour)) bad();
+	if (object.behaviour !== undefined && !isRecord(object.behaviour)) {
+		bad();
+	}
 	if (
 		object.behaviour?.backgroundOnly !== undefined &&
 		typeof object.behaviour.backgroundOnly !== "boolean"
-	)
+	) {
 		bad();
+	}
 }
 
 async function readGlobal(ctx) {
@@ -612,13 +658,14 @@ async function readProject(ctx) {
 /** Every row's effective value in the global file, as the extension resolves it. */
 function globalValues(object) {
 	const values = new Map();
-	for (const key of Object.keys(DEFAULT_BEHAVIOUR))
+	for (const key of Object.keys(DEFAULT_BEHAVIOUR)) {
 		values.set(
 			key,
 			typeof object.behaviour?.[key] === "boolean"
 				? object.behaviour[key]
 				: DEFAULT_BEHAVIOUR[key]
 		);
+	}
 	values.set(
 		"notifications.enabled",
 		typeof object.notifications?.enabled === "boolean"
@@ -628,9 +675,11 @@ function globalValues(object) {
 	const channels = effectiveChannels(object.notifications?.channels);
 	values.set("notifications.channels", channels.channels);
 	const keymaps = effectiveKeymaps(object.keymaps);
-	for (const context of CONTEXTS)
-		for (const [action, keys] of Object.entries(keymaps.keymaps[context]))
+	for (const context of CONTEXTS) {
+		for (const [action, keys] of Object.entries(keymaps.keymaps[context])) {
 			values.set(`${context}.${action}`, keys);
+		}
+	}
 	return {
 		values,
 		skippedChannels: channels.skipped,
@@ -714,11 +763,14 @@ function parseKeys(ctx, row, items) {
 	const keys = [];
 	items.forEach((item, index) => {
 		const key = normalizeKeyId(item);
-		if (key === undefined)
+		if (key === undefined) {
 			invalid(ctx, row.id, `item ${index + 1} is not a key Pi knows`, {
 				index,
 			});
-		if (!keys.includes(key)) keys.push(key);
+		}
+		if (!keys.includes(key)) {
+			keys.push(key);
+		}
 	});
 	return keys;
 }
@@ -766,13 +818,14 @@ function toStored(ctx, row, value) {
 	if (row.id === "notifications.channels") {
 		return value.map((item, index) => {
 			const channel = parseChannel(item);
-			if (channel === undefined)
+			if (channel === undefined) {
 				invalid(
 					ctx,
 					row.id,
 					`item ${index + 1} is not bell, osc9, osc777 or command: followed by a command`,
 					{ index }
 				);
+			}
 			return channel;
 		});
 	}
@@ -802,10 +855,11 @@ function writeGlobal(object, row, stored) {
 }
 
 function clearGlobal(object, row) {
-	if (row.section === "questions") delete object.behaviour?.[row.id];
-	else if (row.section === "notifications")
+	if (row.section === "questions") {
+		delete object.behaviour?.[row.id];
+	} else if (row.section === "notifications") {
 		delete object.notifications?.[row.id.slice("notifications.".length)];
-	else {
+	} else {
 		const keymaps = effectiveKeymaps(object.keymaps).keymaps;
 		const [context, action] = [
 			row.id.slice(0, row.id.indexOf(".")),
@@ -818,15 +872,17 @@ function clearGlobal(object, row) {
 
 function rowFor(ctx, rowId, scope) {
 	const row = ROWS.get(rowId);
-	if (!row)
+	if (!row) {
 		fail(ctx, "ROW_NOT_FOUND", "Ask User has no such setting.", { rowId });
-	if (scope === "project" && !SCOPED_ROWS.has(rowId))
+	}
+	if (scope === "project" && !SCOPED_ROWS.has(rowId)) {
 		fail(
 			ctx,
 			"SCOPE_UNAVAILABLE",
 			"A project can only override the question mode.",
 			{ rowId, scope }
 		);
+	}
 	return row;
 }
 
@@ -839,8 +895,9 @@ export const adapter = {
 		const row = rowFor(ctx, rowId, scope);
 		if (scope === "project") {
 			const store = storeFor(ctx, projectFile(ctx));
-			if (typeof value !== "boolean")
+			if (typeof value !== "boolean") {
 				invalid(ctx, rowId, "expected true or false");
+			}
 			return store
 				.update(expectedRevision, (object) => {
 					checkProject(ctx, object, true);
@@ -876,8 +933,9 @@ export const adapter = {
 					checkProject(ctx, object, true);
 					if (isRecord(object.behaviour)) {
 						delete object.behaviour.backgroundOnly;
-						if (Object.keys(object.behaviour).length === 0)
+						if (Object.keys(object.behaviour).length === 0) {
 							delete object.behaviour;
+						}
 					}
 				}
 			);
@@ -898,12 +956,13 @@ export const adapter = {
 		const section = sections.find((candidate) => candidate.id === sectionId);
 		const rows = section.rows.filter((row) => row.scopes.includes(scope));
 		if (scope === "project") {
-			if (rows.some((row) => row.id === "backgroundOnly"))
+			if (rows.some((row) => row.id === "backgroundOnly")) {
 				return adapter.reset(ctx, {
 					rowId: "backgroundOnly",
 					scope,
 					expectedRevision,
 				});
+			}
 			return {
 				revision: (await storeFor(ctx, projectFile(ctx)).read()).revision,
 			};
@@ -913,7 +972,9 @@ export const adapter = {
 			(object) => {
 				checkGlobal(ctx, object, Object.keys(object).length > 0);
 				ensureFile(object);
-				for (const row of rows) clearGlobal(object, row);
+				for (const row of rows) {
+					clearGlobal(object, row);
+				}
 			}
 		);
 		return { revision };
