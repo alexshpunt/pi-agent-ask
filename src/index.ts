@@ -8,6 +8,7 @@ import { registerBackgroundAnswerRenderer } from "./background-answer.ts";
 import { createBackgroundAskRuntime } from "./background-ask.ts";
 import { getAskConfigStore, resetAskConfigStore } from "./config/store.ts";
 import { registerExtensionAsk } from "./extension-ask.ts";
+import { startAskGuiBridge } from "./gui-bridge.ts";
 import { registerQuestionStatus } from "./program-status.ts";
 import { createRemoteAskRuntime } from "./remote-ask.ts";
 import { registerPendingAskResume } from "./resume-pending-ask.ts";
@@ -20,6 +21,8 @@ export default function askExtension(pi: ExtensionAPI) {
 	pi.on("session_shutdown", () => {
 		remoteAsk.disposeAll();
 	});
+	// Active only when the GUI v2 broker passed its private endpoint; otherwise nothing changes.
+	startAskGuiBridge(pi);
 	const backgroundAsk = createBackgroundAskRuntime(pi, remoteAsk);
 	pi.on("session_shutdown", () => removePendingPublisher());
 	const removePendingPublisher = pi.events.on(
