@@ -640,7 +640,7 @@ export class AskGuiBridge {
 
 function isLowSurrogate(text: string, index: number): boolean {
 	const code = text.charCodeAt(index);
-	return code >= 0xdc00 && code <= 0xdfff;
+	return code >= 0xdc_00 && code <= 0xdf_ff;
 }
 
 /** The end index for a cut near `index` that does not split a surrogate pair. */
@@ -649,7 +649,7 @@ function clipEnd(text: string, index: number): number {
 		return text.length;
 	}
 	const code = text.charCodeAt(index - 1);
-	return code >= 0xd800 && code <= 0xdbff ? index - 1 : index;
+	return code >= 0xd8_00 && code <= 0xdb_ff ? index - 1 : index;
 }
 
 function clip(text: string, length: number): string {

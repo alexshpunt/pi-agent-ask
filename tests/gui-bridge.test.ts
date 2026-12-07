@@ -6,14 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+	connectExternalAskUi,
+	runExternalAskFlow,
+} from "../src/external-ui.ts";
+import {
 	ASK_BRIDGE_LIMITS,
 	AskGuiBridge,
 	readAskBridgeEndpoint,
 } from "../src/gui-bridge.ts";
-import {
-	connectExternalAskUi,
-	runExternalAskFlow,
-} from "../src/external-ui.ts";
 import {
 	applyRemoteAskResponse,
 	createRemoteAskRuntime,
@@ -457,7 +457,7 @@ test("invalid extended answers are refused: image type, size, count, skip and an
 	const { flowId } = (ctx.hub.last("flow") as Json).flow;
 	const png = Buffer.from("x").toString("base64");
 	const image = { id: "i", mimeType: "image/png", data: png };
-	const cases: Array<[string, Json]> = [
+	const cases: [string, Json][] = [
 		[
 			"mime",
 			{

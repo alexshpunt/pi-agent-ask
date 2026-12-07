@@ -395,9 +395,30 @@ function totalImageBytes(answers: AskStateAnswer[]): number {
 	return total;
 }
 
+const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+
 function decodedBytes(base64: string): number {
-	const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+	let padding = 0;
+	if (base64.endsWith("==")) {
+		padding = 2;
+	} else if (base64.endsWith("=")) {
+		padding = 1;
+	}
 	return Math.floor((base64.length * 3) / 4) - padding;
+}
+
+function isWellFormedImage(
+	image: unknown
+): image is { data: string; id: string; mimeType: string } {
+	return (
+		isPlainObject(image) &&
+		typeof image.id === "string" &&
+		typeof image.mimeType === "string" &&
+		typeof image.data === "string" &&
+		IMAGE_MIME_TYPES.has(image.mimeType) &&
+		BASE64_PATTERN.test(image.data) &&
+		image.data.length % 4 === 0
+	);
 }
 
 function normalizeImages(
@@ -417,15 +438,7 @@ function normalizeImages(
 	}
 	const images: AskImage[] = [];
 	for (const image of value) {
-		if (
-			!isPlainObject(image) ||
-			typeof image.id !== "string" ||
-			typeof image.mimeType !== "string" ||
-			typeof image.data !== "string" ||
-			!IMAGE_MIME_TYPES.has(image.mimeType) ||
-			!/^[A-Za-z0-9+/]+={0,2}$/.test(image.data) ||
-			image.data.length % 4 !== 0
-		) {
+		if (!isWellFormedImage(image)) {
 			return invalidAnswer(`An image for ${where} is not valid.`);
 		}
 		if (decodedBytes(image.data) > REMOTE_ASK_LIMITS.imageBytes) {
@@ -497,22 +510,39 @@ function normalizeRemoteAnswer(
 		);
 	}
 
-	const trimmedCustomText = parts.customText?.trim();
 	return {
 		ok: true,
-		answer: {
-			selected: selected.selected,
-			customSelected:
-				trimmedCustomText || images.customImages ? true : undefined,
-			customText: trimmedCustomText ? parts.customText : undefined,
-			note: parts.note?.trim() ? parts.note : undefined,
-			optionNotes: optionNotes.optionNotes,
-			...(images.customImages ? { customImages: images.customImages } : {}),
-			...(images.noteImages ? { noteImages: images.noteImages } : {}),
-			...(images.optionNoteImages
-				? { optionNoteImages: images.optionNoteImages }
-				: {}),
-		},
+		answer: buildRemoteAnswer(
+			parts,
+			selected.selected,
+			optionNotes.optionNotes,
+			images
+		),
+	};
+}
+
+function buildRemoteAnswer(
+	parts: { customText?: string; note?: string },
+	selected: AskSelectedOption[],
+	optionNotes: AskStateAnswer["optionNotes"],
+	images: {
+		customImages: AskImage[] | undefined;
+		noteImages: AskImage[] | undefined;
+		optionNoteImages: Record<string, AskImage[]> | undefined;
+	}
+): AskStateAnswer {
+	const trimmedCustomText = parts.customText?.trim();
+	return {
+		selected,
+		customSelected: trimmedCustomText || images.customImages ? true : undefined,
+		customText: trimmedCustomText ? parts.customText : undefined,
+		note: parts.note?.trim() ? parts.note : undefined,
+		optionNotes,
+		...(images.customImages ? { customImages: images.customImages } : {}),
+		...(images.noteImages ? { noteImages: images.noteImages } : {}),
+		...(images.optionNoteImages
+			? { optionNoteImages: images.optionNoteImages }
+			: {}),
 	};
 }
 
@@ -542,37 +572,53 @@ function normalizeAnswerImages(
 	if (!note.ok) {
 		return note;
 	}
-	let optionNoteImages: Record<string, AskImage[]> | undefined;
-	if (source.optionNoteImages !== undefined) {
-		if (!isPlainObject(source.optionNoteImages)) {
-			return invalidAnswer(
-				`Option note images for "${question.id}" must be an object.`
-			);
-		}
-		optionNoteImages = {};
-		for (const [value, list] of Object.entries(source.optionNoteImages)) {
-			if (!question.options.some((option) => option.value === value)) {
-				return invalidAnswer(
-					`Unknown option note image value "${value}" for question "${question.id}".`
-				);
-			}
-			const images = normalizeImages(list, `option "${value}" note`);
-			if (!images.ok) {
-				return images;
-			}
-			if (images.images) {
-				optionNoteImages[value] = images.images;
-			}
-		}
-		if (Object.keys(optionNoteImages).length === 0) {
-			optionNoteImages = undefined;
-		}
+	const optionNotes = normalizeOptionNoteImages(
+		question,
+		source.optionNoteImages
+	);
+	if (!optionNotes.ok) {
+		return optionNotes;
 	}
 	return {
 		ok: true,
 		customImages: custom.images,
 		noteImages: note.images,
-		optionNoteImages,
+		optionNoteImages: optionNotes.images,
+	};
+}
+
+function normalizeOptionNoteImages(
+	question: AskQuestion,
+	raw: unknown
+):
+	| { images: Record<string, AskImage[]> | undefined; ok: true }
+	| { error: "invalid_answer"; message: string; ok: false } {
+	if (raw === undefined) {
+		return { ok: true, images: undefined };
+	}
+	if (!isPlainObject(raw)) {
+		return invalidAnswer(
+			`Option note images for "${question.id}" must be an object.`
+		);
+	}
+	const byOption: Record<string, AskImage[]> = {};
+	for (const [value, list] of Object.entries(raw)) {
+		if (!question.options.some((option) => option.value === value)) {
+			return invalidAnswer(
+				`Unknown option note image value "${value}" for question "${question.id}".`
+			);
+		}
+		const images = normalizeImages(list, `option "${value}" note`);
+		if (!images.ok) {
+			return images;
+		}
+		if (images.images) {
+			byOption[value] = images.images;
+		}
+	}
+	return {
+		ok: true,
+		images: Object.keys(byOption).length > 0 ? byOption : undefined,
 	};
 }
 
@@ -655,21 +701,23 @@ function validateRemoteAnswerScalars(
 			`Option notes for question "${question.id}" must be string values.`
 		);
 	}
+	if (hasOverlongText(answer)) {
+		return invalidAnswer(
+			`A text of question "${question.id}" is longer than ${REMOTE_ASK_LIMITS.textLength} characters.`
+		);
+	}
+}
+
+function hasOverlongText(answer: Record<string, unknown>): boolean {
 	const texts = [
 		answer.customText,
 		answer.note,
 		...Object.values((answer.optionNotes ?? {}) as Record<string, string>),
 	];
-	if (
-		texts.some(
-			(text) =>
-				typeof text === "string" && text.length > REMOTE_ASK_LIMITS.textLength
-		)
-	) {
-		return invalidAnswer(
-			`A text of question "${question.id}" is longer than ${REMOTE_ASK_LIMITS.textLength} characters.`
-		);
-	}
+	return texts.some(
+		(text) =>
+			typeof text === "string" && text.length > REMOTE_ASK_LIMITS.textLength
+	);
 }
 
 function normalizeSelectedValues(
