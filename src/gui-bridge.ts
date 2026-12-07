@@ -7,6 +7,11 @@ import {
 	type ExternalAskRequest,
 	PI_ASK_EXTERNAL_UI_EVENT,
 } from "./external-ui.ts";
+import type {
+	GuiQueuedForm,
+	GuiQueueListener,
+	GuiQueuePresenter,
+} from "./gui-queue.ts";
 import {
 	PI_ASK_COMPLETED_EVENT,
 	PI_ASK_SUBMIT_EVENT,
@@ -48,6 +53,8 @@ export const ASK_BRIDGE_LIMITS = {
 type Json = Record<string, unknown>;
 
 interface Flow {
+	/** A queued background form: the queue's request id and the journal hook for its drafts. */
+	background?: { onDraft(draft: unknown): void; requestId: string };
 	/** Every context in full, by question id. */
 	contexts: Map<string, string>;
 	createdAt: number;
@@ -55,6 +62,8 @@ interface Flow {
 	flowId: string;
 	lastOp?: string;
 	ops: Map<string, Json>;
+	/** Place at the surface: the form with the lowest number owns it (first in, first out). */
+	order: number;
 	questions: AskQuestion[];
 	revision: number;
 	title?: string;
@@ -92,8 +101,12 @@ export function readAskBridgeEndpoint(): Endpoint | undefined {
 
 type EventBus = ExtensionAPI["events"];
 
-export class AskGuiBridge {
+export class AskGuiBridge implements GuiQueuePresenter {
 	private readonly flows = new Map<string, Flow>();
+	private readonly listeners = new Set<GuiQueueListener>();
+	/** The background queue is put aside: its forms stay, but they do not take the surface. */
+	private aside = false;
+	private orderCount = 0;
 	private readonly closed = new Map<string, Closed>();
 	private socket: Socket | undefined;
 	private ready = false;
@@ -196,6 +209,7 @@ export class AskGuiBridge {
 			),
 			revision: 1,
 			ops: new Map(),
+			order: ++this.orderCount,
 		};
 		this.flows.set(flow.flowId, flow);
 		this.sendFlow(flow);
@@ -205,6 +219,67 @@ export class AskGuiBridge {
 				once: true,
 			});
 		});
+	}
+
+	// Background queue (LPT-2300) -----------------------------------------------------------
+
+	listen(listener: GuiQueueListener): () => void {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+
+	present(form: GuiQueuedForm): void {
+		if (this.flows.has(form.flowId)) {
+			return;
+		}
+		const flow: Flow = {
+			flowId: form.flowId,
+			toolCallId: form.toolCallId,
+			title: form.title,
+			createdAt: Date.now(),
+			questions: form.questions,
+			contexts: new Map(
+				form.questions.flatMap((question) =>
+					question.context === undefined
+						? []
+						: ([[question.id, question.context]] as const)
+				)
+			),
+			// A restored draft is the form's own; the first write of the view continues from this revision.
+			revision: 1,
+			...(form.draft === undefined ? {} : { draft: form.draft }),
+			ops: new Map(),
+			order: ++this.orderCount,
+			background: { requestId: form.requestId, onDraft: form.onDraft },
+		};
+		this.flows.set(flow.flowId, flow);
+		this.sendFlow(flow);
+	}
+
+	/** The queue's visibility. A resumed queue takes its place at the surface again, behind forms that arrived meanwhile. */
+	setAside(aside: boolean): void {
+		if (this.aside === aside) {
+			return;
+		}
+		this.aside = aside;
+		if (!aside) {
+			for (const flow of this.flows.values()) {
+				if (flow.background) {
+					flow.order = ++this.orderCount;
+				}
+			}
+		}
+		this.snapshot();
+	}
+
+	withdraw(flowIds: readonly string[]): void {
+		let changed = false;
+		for (const flowId of flowIds) {
+			changed = this.flows.delete(flowId) || changed;
+		}
+		if (changed) {
+			this.snapshot();
+		}
 	}
 
 	private completed(event: RemoteAskCompletedEvent): void {
@@ -262,6 +337,10 @@ export class AskGuiBridge {
 			);
 			this.ready = true;
 			this.snapshot();
+			// Forms that the queue holds (restored from the journal, or queued while the channel was down) are shown now.
+			for (const listener of [...this.listeners]) {
+				listener.onConnected();
+			}
 		});
 		socket.on("data", (text: string) => {
 			pending += text;
@@ -307,6 +386,7 @@ export class AskGuiBridge {
 				epoch: this.epoch,
 				seq: 0,
 				session: this.session(),
+				aside: this.aside,
 				flows: [...this.flows.values()].map((flow) => this.wire(flow)),
 			},
 			false
@@ -333,6 +413,10 @@ export class AskGuiBridge {
 			...(flow.title ? { title: flow.title } : {}),
 			createdAt: flow.createdAt,
 			revision: flow.revision,
+			order: flow.order,
+			...(flow.background
+				? { background: true, requestId: flow.background.requestId }
+				: {}),
 			questions: flow.questions.map((question) => {
 				const full = question.context;
 				if (full === undefined || full.length <= inline) {
@@ -440,6 +524,8 @@ export class AskGuiBridge {
 				return this.state(flowId);
 			case "context":
 				return this.context(flowId, request);
+			case "queue":
+				return this.queue(request);
 			case "draft":
 				return this.draft(flowId, opId, request);
 			case "submit":
@@ -473,6 +559,23 @@ export class AskGuiBridge {
 			};
 		}
 		return { result: { status: "unknown" } };
+	}
+
+	/**
+	 * Put the background queue aside or resume it. Both are idempotent state changes owned by the queue's runtime, so they carry
+	 * no operation id and a lost reply is answered by the next snapshot (`aside`).
+	 */
+	private queue(request: Json): { error?: Json; result?: Json } {
+		const action = request.action;
+		if ((action !== "aside" && action !== "resume") || !this.listeners.size) {
+			return {
+				error: { code: "bad-request", message: "Unknown queue action" },
+			};
+		}
+		for (const listener of [...this.listeners]) {
+			listener.onAside(action === "aside");
+		}
+		return { result: { aside: this.aside } };
 	}
 
 	private context(
@@ -547,6 +650,7 @@ export class AskGuiBridge {
 		const result = { revision: flow.revision };
 		this.remember(flow, opId, result);
 		this.sendFlow(flow);
+		flow.background?.onDraft(flow.draft);
 		return { result };
 	}
 

@@ -13,6 +13,10 @@ export const ASK_COMPLETED_ENTRY = "ask:queue-completed";
 export const ASK_ANSWER_MESSAGE = "ask:background-answer";
 export const ASK_DRAFT_ENTRY = "ask:queue-draft";
 export const ASK_QUEUE_UI_ENTRY = "ask:queue-ui";
+/** The GUI's draft of a queued form (an opaque JSON value owned by the form); the TUI's own draft entry is separate. */
+export const ASK_GUI_DRAFT_ENTRY = "ask:queue-gui-draft";
+/** The most a restored GUI draft may hold (JSON text); the bridge's own draft limit. */
+const GUI_DRAFT_LIMIT = 96 * 1024;
 
 const DraftEntrySchema = Type.Object({
 	requestId: Type.String(),
@@ -71,6 +75,8 @@ export interface QueuedRequest {
 	completion?: QueuedAnswer;
 	delivered: boolean;
 	draft?: AskDraft;
+	/** The GUI's draft of this form, when it was shown in GUI v2. */
+	guiDraft?: unknown;
 	/** Extension that queued the form through the enqueue event. */
 	owner?: string;
 	params: AskParams;
@@ -95,11 +101,13 @@ export function restoreQueuedRequests(
 			requests.set(queued.requestId, queued);
 		}
 		restoreDraftEntry(entry, requests);
+		restoreGuiDraftEntry(entry, requests);
 		const completion = completedAnswer(entry);
 		const request = completion && requests.get(completion.requestId);
 		if (request) {
 			request.completion = completion;
 			request.draft = undefined;
+			request.guiDraft = undefined;
 		}
 	}
 	return [...requests.values()].map((request) => ({
@@ -128,6 +136,28 @@ function restoreDraftEntry(
 		request.draft = draft;
 	}
 }
+function restoreGuiDraftEntry(
+	entry: SessionEntry,
+	requests: Map<string, QueuedRequest>
+): void {
+	if (
+		entry.type !== "custom" ||
+		entry.customType !== ASK_GUI_DRAFT_ENTRY ||
+		!Value.Check(DraftEntrySchema, entry.data)
+	) {
+		return;
+	}
+	const request = requests.get(entry.data.requestId);
+	if (!request || request.completion) {
+		return;
+	}
+	const text = JSON.stringify(entry.data.draft ?? null);
+	// The form validates what it can show; here only the size is bounded.
+	if (text.length <= GUI_DRAFT_LIMIT) {
+		request.guiDraft = entry.data.draft;
+	}
+}
+
 /** Visibility belongs to the active branch, independently of agent waiting state. */
 export function restoreQueueHidden(branch: readonly SessionEntry[]): boolean {
 	let hidden = false;

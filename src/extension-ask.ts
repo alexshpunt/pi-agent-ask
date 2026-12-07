@@ -101,10 +101,11 @@ async function enqueueExtensionAsk(
 	backgroundAsk: BackgroundAskRuntime,
 	request: ExtensionAskRequest
 ): Promise<ExtensionAskReceipt> {
-	if (request.ctx.mode !== "tui") {
+	if (request.ctx.mode !== "tui" && !backgroundAsk.canPresent(request.ctx)) {
 		return {
 			status: "unavailable",
-			message: "Background questions require interactive TUI mode.",
+			message:
+				"Background questions require interactive TUI mode or a connected GUI.",
 		};
 	}
 	const validation = await prepareAsk(

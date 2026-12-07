@@ -190,22 +190,12 @@ async function executeRecordedAsk(
 	backgroundAsk?: BackgroundAskRuntime,
 	backgroundOnly = false
 ) {
-	if (ctx.mode !== "tui") {
-		const response = await executeNonTuiAsk(
-			pi,
-			ctx,
-			params,
-			state,
-			toolCallId,
-			signal,
-			remoteAsk
-		);
-		return recordResponse(pi, requestId, response);
-	}
-	if (params.background) {
-		if (!backgroundAsk) {
-			throw new Error("Background question queue is unavailable.");
-		}
+	// A background ask is queued where the queue can show it: the TUI, or a connected GUI v2 (LPT-2300).
+	if (
+		params.background &&
+		backgroundAsk &&
+		(ctx.mode === "tui" || backgroundAsk.canPresent(ctx))
+	) {
 		const receipt = backgroundAsk.enqueue(
 			requestId,
 			params,
@@ -223,6 +213,21 @@ async function executeRecordedAsk(
 			details: receipt,
 			structuredContent: receipt,
 		};
+	}
+	if (ctx.mode !== "tui") {
+		const response = await executeNonTuiAsk(
+			pi,
+			ctx,
+			params,
+			state,
+			toolCallId,
+			signal,
+			remoteAsk
+		);
+		return recordResponse(pi, requestId, response);
+	}
+	if (params.background) {
+		throw new Error("Background question queue is unavailable.");
 	}
 	const result = await runAskFlow(ctx, params, {
 		signal,
