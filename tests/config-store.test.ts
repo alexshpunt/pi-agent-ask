@@ -378,6 +378,23 @@ test("config store notices an edit when the config is asked for, without a watch
 	}
 });
 
+test("a config set in memory is not replaced by a file the store never read", async () => {
+	const path = await makeTempPath("pi-ask-config-memory-");
+	const store = new AskConfigStore(path);
+	try {
+		await writeFile(path, JSON.stringify(expectedConfigFile()));
+		store.setConfig({
+			...DEFAULT_ASK_CONFIG,
+			behaviour: { ...DEFAULT_ASK_CONFIG.behaviour, showFooterHints: false },
+		});
+
+		assert.equal((await store.getConfig()).behaviour.showFooterHints, false);
+	} finally {
+		store.dispose();
+		await rm(dirname(path), { force: true, recursive: true });
+	}
+});
+
 test("config store keeps the loaded settings when an external edit is unreadable", async () => {
 	const path = await makeTempPath("pi-ask-config-external-bad-");
 	const store = new AskConfigStore(path);

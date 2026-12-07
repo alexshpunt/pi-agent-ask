@@ -37,6 +37,8 @@ export class AskConfigStore {
 	private readonly configPath: string;
 	/** Size and modification time of the file this store last read or wrote. */
 	private signature?: string;
+	/** True once the loaded config came from, or was saved to, the file, so the signature means something. */
+	private tracking = false;
 	private watcher?: FSWatcher;
 	private reloadTimer?: ReturnType<typeof setTimeout>;
 
@@ -65,6 +67,7 @@ export class AskConfigStore {
 		this.notice = result.notice;
 		this.loadPromise = undefined;
 		this.signature ??= await this.readSignature();
+		this.tracking = true;
 		this.startWatching();
 		return result;
 	}
@@ -81,6 +84,10 @@ export class AskConfigStore {
 	 * keeps the settings already in use and leaves the file alone. Never writes.
 	 */
 	async reloadIfChanged(): Promise<boolean> {
+		if (!this.tracking) {
+			// The config was set in memory and never read from or written to the file: nothing to compare with.
+			return false;
+		}
 		const signature = await this.readSignature();
 		if (signature === this.signature) {
 			return false;
@@ -133,6 +140,7 @@ export class AskConfigStore {
 			throw createConfigSaveError(this.configPath, error);
 		}
 		this.signature = await this.readSignature();
+		this.tracking = true;
 		this.setConfig(normalized);
 		return normalized;
 	}
