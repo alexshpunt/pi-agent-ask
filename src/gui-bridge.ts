@@ -7,6 +7,7 @@ import {
 	type ExternalAskRequest,
 	PI_ASK_EXTERNAL_UI_EVENT,
 } from "./external-ui.ts";
+import { ImageStage } from "./gui-bridge-images.ts";
 import {
 	PI_ASK_COMPLETED_EVENT,
 	PI_ASK_SUBMIT_EVENT,
@@ -94,6 +95,8 @@ type EventBus = ExtensionAPI["events"];
 
 export class AskGuiBridge {
 	private readonly flows = new Map<string, Flow>();
+	/** Answer images staged in chunks (ask bridge v1, "Images"). */
+	private readonly images = new ImageStage();
 	private readonly closed = new Map<string, Closed>();
 	private socket: Socket | undefined;
 	private ready = false;
@@ -213,6 +216,7 @@ export class AskGuiBridge {
 			return;
 		}
 		this.flows.delete(flow.flowId);
+		this.images.clear(flow.flowId);
 		const outcome = event.result.cancelled ? "cancelled" : "answered";
 		this.closed.set(flow.flowId, {
 			outcome,
@@ -327,6 +331,7 @@ export class AskGuiBridge {
 
 	/** The flow as the view sees it: contexts clipped, draft only when it fits. */
 	private wire(flow: Flow): Json {
+		const staged = this.images.list(flow.flowId);
 		const build = (inline: number, withDraft: boolean): Json => ({
 			flowId: flow.flowId,
 			toolCallId: flow.toolCallId,
@@ -345,6 +350,7 @@ export class AskGuiBridge {
 					contextLength: full.length,
 				};
 			}),
+			...(staged.length > 0 ? { images: staged } : {}),
 			...(withDraft && flow.draft !== undefined ? { draft: flow.draft } : {}),
 			...(!withDraft && flow.draft !== undefined ? { draftOmitted: true } : {}),
 		});
@@ -442,6 +448,10 @@ export class AskGuiBridge {
 				return this.context(flowId, request);
 			case "draft":
 				return this.draft(flowId, opId, request);
+			case "image":
+			case "image-read":
+			case "image-drop":
+				return this.image(flowId, request);
 			case "submit":
 			case "cancel":
 				return this.submit(flowId, opId, request);
@@ -508,6 +518,29 @@ export class AskGuiBridge {
 		};
 	}
 
+	/** Staged answer images: one chunk in, one chunk out, or one dropped. Chunks are idempotent, so no operation id. */
+	private image(
+		flowId: string,
+		request: Json
+	): { error?: Json; result?: Json } {
+		const flow = this.flows.get(flowId);
+		if (!flow) {
+			return this.closedError(flowId, "");
+		}
+		if (request.op === "image-read") {
+			return this.images.read(flowId, request);
+		}
+		const outcome =
+			request.op === "image-drop"
+				? this.images.drop(flowId, request)
+				: this.images.put(flowId, request);
+		// A completed or dropped image changes the flow's staged list: the views learn it from the flow record.
+		if ("changed" in outcome && outcome.changed) {
+			this.sendFlow(flow);
+		}
+		return outcome as { error?: Json; result?: Json };
+	}
+
 	private draft(
 		flowId: string,
 		opId: string,
@@ -568,15 +601,11 @@ export class AskGuiBridge {
 				? { error: cached.error as Json }
 				: { result: cached };
 		}
-		const response =
-			request.op === "cancel"
-				? {
-						kind: "cancel",
-						...(request.comment === undefined
-							? {}
-							: { comment: request.comment }),
-					}
-				: request.response;
+		const built = this.responseOf(flowId, request);
+		if ("error" in built) {
+			return { error: built.error };
+		}
+		const { response } = built;
 		flow.lastOp = opId;
 		this.submitResults.delete(opId);
 		// The shared validation and completion path of the extension; the result is synchronous.
@@ -603,6 +632,24 @@ export class AskGuiBridge {
 		return {
 			result: { outcome: request.op === "cancel" ? "cancelled" : "answered" },
 		};
+	}
+
+	/** The response handed to the shared submit path. Staged images become their bytes; one that is not whole is refused. */
+	private responseOf(
+		flowId: string,
+		request: Json
+	): { error: Json } | { response: unknown } {
+		if (request.op === "cancel") {
+			return {
+				response: {
+					kind: "cancel",
+					...(request.comment === undefined
+						? {}
+						: { comment: request.comment }),
+				},
+			};
+		}
+		return this.images.resolve(flowId, request.response);
 	}
 
 	private closedError(
