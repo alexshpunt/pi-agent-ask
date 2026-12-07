@@ -138,14 +138,22 @@ export class FakeHub {
 	}
 }
 
-export async function setup(sessionId: string | null = "session-1") {
+export async function setup(
+	sessionId: string | null = "session-1",
+	readClipboard?: () => Promise<{
+		data: string;
+		id: string;
+		mimeType: string;
+	} | null>
+) {
 	const hub = await FakeHub.start();
 	const bus = eventBus();
 	const runtime = createRemoteAskRuntime(bus as never);
 	const bridge = new AskGuiBridge(
 		{ path: hub.path, token: hub.token, bridgeId: "bridge" },
 		bus as never,
-		() => sessionId
+		() => sessionId,
+		readClipboard
 	);
 	await hub.until(
 		() => hub.last("snapshot") !== undefined,
