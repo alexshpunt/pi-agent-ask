@@ -59,6 +59,10 @@
     "commit": "cz",
     "commitlint": "commitlint"
   },
+  "herdrSettings": {
+    "contract": 1,
+    "adapter": "./src/settings-adapter.mjs"
+  },
   "pi": {
     "extensions": [
       "./src/index.ts"

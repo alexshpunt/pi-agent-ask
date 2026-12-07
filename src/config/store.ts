@@ -1,5 +1,6 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { type FSWatcher, watch } from "node:fs";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import {
@@ -14,6 +15,9 @@ const INVALID_CONFIG_NOTICE =
 	"Config was invalid or unsupported. Loaded defaults for this session and left the config file unchanged. Edit the config file or run /reload after fixing it.";
 const MIGRATION_FAILED_NOTICE =
 	"Config migration failed. Loaded defaults for this session and left the config file unchanged. Edit the config file or run /reload after fixing it.";
+const EXTERNAL_INVALID_NOTICE =
+	"The config file changed to something this extension cannot read, so the settings it loaded earlier stay in use. Fix the file or run /reload.";
+const EXTERNAL_RELOAD_DELAY_MS = 150;
 
 export interface AskConfigNotice {
 	kind: "error" | "warning" | "success";
@@ -31,6 +35,10 @@ export class AskConfigStore {
 	private notice?: AskConfigNotice;
 	private readonly listeners = new Set<(config: AskConfig) => void>();
 	private readonly configPath: string;
+	/** Size and modification time of the file this store last read or wrote. */
+	private signature?: string;
+	private watcher?: FSWatcher;
+	private reloadTimer?: ReturnType<typeof setTimeout>;
 
 	constructor(configPath?: string) {
 		this.configPath = configPath ?? getAskConfigPath();
@@ -45,6 +53,8 @@ export class AskConfigStore {
 
 	async ensureLoaded(): Promise<AskConfigLoadResult> {
 		if (this.config) {
+			// Another program (Herdr Settings) may have edited the file since it was read.
+			await this.reloadIfChanged();
 			return { config: this.config, notice: this.notice };
 		}
 		if (!this.loadPromise) {
@@ -54,7 +64,55 @@ export class AskConfigStore {
 		this.config = result.config;
 		this.notice = result.notice;
 		this.loadPromise = undefined;
+		this.signature ??= await this.readSignature();
+		this.startWatching();
 		return result;
+	}
+
+	/** Stop watching the file. The store keeps working; it then notices edits only when it is asked for the config. */
+	dispose(): void {
+		clearTimeout(this.reloadTimer);
+		this.watcher?.close();
+		this.watcher = undefined;
+	}
+
+	/**
+	 * Read the file again when somebody else changed it, and tell open forms. A file this extension cannot read
+	 * keeps the settings already in use and leaves the file alone. Never writes.
+	 */
+	async reloadIfChanged(): Promise<boolean> {
+		const signature = await this.readSignature();
+		if (signature === this.signature) {
+			return false;
+		}
+		this.signature = signature;
+		let content: string | undefined;
+		try {
+			content = await this.readDiskConfig();
+		} catch {
+			return false;
+		}
+		if (content === undefined) {
+			return false;
+		}
+		const parsed = parseJson(content);
+		const loaded = parsed.ok ? this.loadParsedConfig(parsed.value) : undefined;
+		const unreadable =
+			!loaded ||
+			loaded.notice?.text === INVALID_CONFIG_NOTICE ||
+			loaded.notice?.text === MIGRATION_FAILED_NOTICE;
+		if (unreadable) {
+			this.notice = { kind: "error", text: EXTERNAL_INVALID_NOTICE };
+			return false;
+		}
+		const changed =
+			JSON.stringify(normalizeAskConfig(loaded.config)) !==
+			JSON.stringify(this.config);
+		if (changed) {
+			this.setConfig(loaded.config);
+		}
+		this.notice = loaded.notice;
+		return changed;
 	}
 
 	async getConfig(): Promise<AskConfig> {
@@ -74,8 +132,44 @@ export class AskConfigStore {
 		} catch (error) {
 			throw createConfigSaveError(this.configPath, error);
 		}
+		this.signature = await this.readSignature();
 		this.setConfig(normalized);
 		return normalized;
+	}
+
+	private async readSignature(): Promise<string | undefined> {
+		try {
+			const info = await stat(this.configPath);
+			return `${info.size}:${info.mtimeMs}`;
+		} catch {
+			return;
+		}
+	}
+
+	private startWatching(): void {
+		if (this.watcher) {
+			return;
+		}
+		const name = basename(this.configPath);
+		try {
+			this.watcher = watch(
+				dirname(this.configPath),
+				{ persistent: false },
+				(_event, file) => {
+					if (file && file !== name) {
+						return;
+					}
+					clearTimeout(this.reloadTimer);
+					this.reloadTimer = setTimeout(() => {
+						this.reloadIfChanged().catch(() => undefined);
+					}, EXTERNAL_RELOAD_DELAY_MS);
+					this.reloadTimer.unref?.();
+				}
+			);
+			this.watcher.on("error", () => this.dispose());
+		} catch {
+			// A folder that cannot be watched: edits are still noticed when the config is next asked for.
+		}
 	}
 
 	setConfig(config: AskConfig): void {
@@ -163,6 +257,7 @@ export function getAskConfigStore(): AskConfigStore {
 }
 
 export function resetAskConfigStore(): void {
+	askConfigStore?.dispose();
 	askConfigStore = undefined;
 }
 

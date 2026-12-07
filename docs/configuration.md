@@ -12,6 +12,16 @@ Old `eko24ive-pi-ask.json` files are not loaded, moved, or deleted. There is no 
 
 Supported older schema versions migrate in memory. Keep `schemaVersion` at `5` when editing the current config.
 
+## Herdr Settings
+
+In Herdr Settings, **Pi extensions → Ask User** edits the same files as `/ask-settings` and `/ask-mode`, with the same rules, and adds what `/ask-settings` leaves to the file: the question mode, history tools, notification channels and every keymap. It is a settings adapter, `src/settings-adapter.mjs`, declared as `herdrSettings` in `package.json`.
+
+- Global rows save to `~/.pi/agent/extensions/pi-agent-ask.json`. The question mode (`backgroundOnly`) is the only row with a project scope, as above, and only for a trusted project.
+- A row counts as changed when it differs from its default. Reset removes a behaviour or notification key, and writes the default shortcuts for a keymap (the keymaps block must stay complete or Pi ignores all of it). Fields the page does not know stay in the file.
+- A shortcut change is checked against the whole keymaps block with the rules under [Keymaps](#keymaps). Notification channels are one per line (`bell`, `osc9`, `osc777`, or `command:` and a command). A refused value stays in the field with the reason and the item it names.
+- A running Pi reads the file again when it changes, so most rows apply at once, also to an open form. The question mode and history tools apply after `/reload`.
+- A file this extension cannot read (invalid JSON, wrong types, an older schema version) is never edited from Herdr Settings; the page says so. An older version is upgraded the next time `/ask-settings` saves.
+
 ## Default config
 
 ```json
@@ -108,7 +118,7 @@ A project value of `false` overrides a global `true`. Omit the field, or use `pr
 
 Before the first model request in the current running session, a mode change needs no cache warning. After that request, any change to the effective mode asks for confirmation: changing tool definitions can invalidate prompt-cache reuse. Declining keeps both the saved setting and the tool interface unchanged. Updating a global default hidden by a project override does not change tools or require this confirmation. Mode changes preserve queued forms and answers; enabling background-only also interrupts an existing explicit wait without cancelling its questions.
 
-`/ask-settings` and its reset action manage form settings, not the question mode. Use `/ask-mode` to change the mode. Manual config edits take effect after reload or restart.
+`/ask-settings` and its reset action manage form settings, not the question mode. Use `/ask-mode` to change the mode. The question mode takes effect after reload or restart when the file is edited by hand. Other settings in the global file apply as soon as Pi reads the edited file again, which it does when the file changes and whenever a new question opens; a file Pi cannot read keeps the settings already loaded, with a notice.
 
 ## History tools
 

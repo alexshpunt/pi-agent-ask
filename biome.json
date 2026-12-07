@@ -68,6 +68,22 @@
       }
     },
     {
+      "includes": ["src/settings-adapter.mjs"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": "off",
+            "noExcessiveLinesPerFunction": "off"
+          },
+          "style": {
+            "noDefaultExport": "off",
+            "noNestedTernary": "off",
+            "useNamingConvention": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["src/index.ts"],
       "linter": {
         "rules": {

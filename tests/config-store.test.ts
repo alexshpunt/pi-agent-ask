@@ -313,3 +313,110 @@ test("config store falls back only keymaps when configured keymaps are invalid",
 	assert.match(result.notice?.text ?? "", DEFAULT_KEYMAPS_NOTICE_PATTERN);
 	await rm(dirname(path), { force: true, recursive: true });
 });
+async function waitFor(check: () => boolean, ms = 3000): Promise<void> {
+	const deadline = Date.now() + ms;
+	while (!check()) {
+		if (Date.now() > deadline) {
+			throw new Error("Timed out waiting for the config store.");
+		}
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	}
+}
+
+test("config store picks up an edit made by another program and tells open forms", async () => {
+	const path = await makeTempPath("pi-ask-config-external-");
+	const store = new AskConfigStore(path);
+	try {
+		const seen: boolean[] = [];
+		await store.ensureLoaded();
+		store.subscribe((config) => {
+			seen.push(config.behaviour.showFooterHints);
+		});
+
+		await writeFile(
+			path,
+			JSON.stringify({
+				...expectedConfigFile(),
+				behaviour: { ...DEFAULT_ASK_CONFIG.behaviour, showFooterHints: false },
+				futureField: { keep: true },
+			})
+		);
+		await waitFor(() => seen.length > 0);
+
+		assert.deepEqual(seen, [false]);
+		assert.equal((await store.getConfig()).behaviour.showFooterHints, false);
+		// Reading never writes: the other program's file is exactly what it wrote.
+		assert.deepEqual(JSON.parse(await readFile(path, "utf-8")).futureField, {
+			keep: true,
+		});
+	} finally {
+		store.dispose();
+		await rm(dirname(path), { force: true, recursive: true });
+	}
+});
+
+test("config store notices an edit when the config is asked for, without a watcher", async () => {
+	const path = await makeTempPath("pi-ask-config-external-ask-");
+	const store = new AskConfigStore(path);
+	try {
+		await store.ensureLoaded();
+		store.dispose();
+		await writeFile(
+			path,
+			JSON.stringify({
+				...expectedConfigFile(),
+				notifications: { enabled: false, channels: ["osc9"] },
+			})
+		);
+
+		const { config } = await store.ensureLoaded();
+
+		assert.equal(config.notifications.enabled, false);
+		assert.deepEqual(config.notifications.channels, ["osc9"]);
+	} finally {
+		await rm(dirname(path), { force: true, recursive: true });
+	}
+});
+
+test("config store keeps the loaded settings when an external edit is unreadable", async () => {
+	const path = await makeTempPath("pi-ask-config-external-bad-");
+	const store = new AskConfigStore(path);
+	try {
+		await store.ensureLoaded();
+		store.dispose();
+		await writeFile(path, "{bad json");
+
+		const result = await store.ensureLoaded();
+
+		assert.deepEqual(result.config, DEFAULT_ASK_CONFIG);
+		assert.match(result.notice?.text ?? "", /cannot read/);
+		assert.equal(await readFile(path, "utf-8"), "{bad json");
+
+		await writeFile(path, JSON.stringify(expectedConfigFile()));
+		assert.equal((await store.ensureLoaded()).notice, undefined);
+	} finally {
+		await rm(dirname(path), { force: true, recursive: true });
+	}
+});
+
+test("config store does not announce its own save as an external edit", async () => {
+	const path = await makeTempPath("pi-ask-config-own-save-");
+	const store = new AskConfigStore(path);
+	try {
+		await store.ensureLoaded();
+		let calls = 0;
+		store.subscribe(() => {
+			calls += 1;
+		});
+		await store.save({
+			...DEFAULT_ASK_CONFIG,
+			notifications: { ...DEFAULT_ASK_CONFIG.notifications, enabled: false },
+		});
+		await new Promise((resolve) => setTimeout(resolve, 400));
+
+		assert.equal(calls, 1);
+	} finally {
+		store.dispose();
+		await rm(dirname(path), { force: true, recursive: true });
+	}
+});
