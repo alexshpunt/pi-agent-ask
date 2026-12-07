@@ -184,6 +184,14 @@ Correlate responses with `requestId` and `flowId`. Do not assume ordering betwee
 
 Third-party bridges own their UI policy and value mappings. They must use explicit values rather than ask the extension to infer approval semantics.
 
+### Extended response
+
+A bridge that carries the whole TUI form can also send, on the same `answer` response: `answers[id].customImages`, `noteImages` and `optionNoteImages` (`{ id, mimeType, data }` with base64 data), `skipped: string[]` (questions the user skipped on purpose; never treated as answers) and a final review `comment`. A cancel can carry a `comment` too. Limits (`REMOTE_ASK_LIMITS` in `src/remote-ask.ts`): 64 Ki code units of text per editor, 5 images per editor, 8 MiB per image and 24 MiB per answer; PNG, JPEG, GIF or WebP. Anything over a limit is an `invalid_answer` and the form stays open.
+
+## Private GUI bridge
+
+When the Herdr GUI broker passes `PI_AGENT_ASK_BRIDGE` and `PI_AGENT_ASK_BRIDGE_TOKEN` (both are read once and removed from `process.env`), `src/gui-bridge.ts` dials the broker's private socket and, only while connected, offers the external provider `stereo-gui-v2` for foreground calls. It relays flows, revisioned drafts, paged long context, submit and cancel through the submit channels above, with one operation id per decision so a repeated request is acknowledged, never applied twice. Without the variables nothing runs. The wire contract, limits and recovery rules are in the pierdr repository, `docs/ask-user/ask-bridge-v1.md`.
+
 ## Verify locally
 
 The real-Pi tests cover TUI submission, connected external calls, failures, and cleanup:

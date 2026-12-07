@@ -39,6 +39,7 @@ The codebase is split so the implementation reads through file boundaries and na
 - `src/remote-ask.ts` — package-prefixed local event contract, active-flow registry, and explicit remote submission validation
 - `src/extension-ask.ts` — `pi-agent-ask:enqueue` handshake that lets another extension queue a background form with an owner, and the `pi-agent-ask:answered` event the queue emits before delivering any background answer
 - `src/external-ui.ts` — per-call external UI negotiation and foreground wait, using the same input lock, remote validation, and result serialization
+- `src/gui-bridge.ts` — private socket bridge to the Herdr GUI v2 broker: offers the `stereo-gui-v2` external provider while connected, relays flows, revisioned drafts, paged context and operation-id-deduplicated submit and cancel through the remote submit path (inert without the broker's environment variables)
 - `src/schema.ts` — TypeBox schema
 - `src/result-schema.ts` — full result schema for details and history, plus the compact output schema returned to programmatic callers
 - `src/context-files.ts` — loads question contexts given as absolute paths of UTF-8 text files before UI and payload capture; state and rendering remain filesystem-free
