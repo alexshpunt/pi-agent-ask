@@ -19,7 +19,9 @@ export const PI_ASK_EXTERNAL_UI_EVENT = "pi-agent-ask:external-ui";
 /** A normalized foreground form. File contexts have been loaded as text. */
 export interface ExternalAskRequest {
 	flowId: string;
-	questions: AskQuestion[];
+	questions: Array<
+		AskQuestion & { contextSource?: { kind: "file"; name: string } }
+	>;
 	/** Aborted on every terminal path. The provider must close its form and transport. */
 	signal: AbortSignal;
 	title?: string;
@@ -97,14 +99,20 @@ function externalRequest(
 		flowId,
 		toolCallId: input.toolCallId,
 		title: input.state.title,
-		questions: input.state.questions.map((question) => ({
-			...question,
-			options: question.options.map((option) => ({ ...option })),
-		})),
+		questions: input.state.questions.map((question, index) => {
+			const name = input.contextFiles?.get(index);
+			return {
+				...question,
+				options: question.options.map((option) => ({ ...option })),
+				...(name ? { contextSource: { kind: "file" as const, name } } : {}),
+			};
+		}),
 		signal,
 	};
 }
 interface ExternalAskFlow {
+	/** Source metadata for the external view only; state and history keep the resolved text. */
+	contextFiles?: ReadonlyMap<number, string>;
 	provider: ExternalAskProvider;
 	runtime: RemoteAskRuntime;
 	signal?: AbortSignal;

@@ -1,10 +1,10 @@
 import { readFile, stat } from "node:fs/promises";
-import { isAbsolute } from "node:path";
+import { basename, isAbsolute } from "node:path";
 import { collectValidationIssues } from "./state/normalize.ts";
 import type { AskParams, AskValidationIssue } from "./types.ts";
 
 type ContextResolution =
-	| { ok: true; params: AskParams }
+	| { ok: true; params: AskParams; contextFiles: ReadonlyMap<number, string> }
 	| { ok: false; issues: AskValidationIssue[] };
 
 /** Load file contexts into a copied payload before opening or saving a form. */
@@ -16,6 +16,7 @@ export async function resolveContextFiles(
 		return { ok: false, issues };
 	}
 	const questions: AskParams["questions"] = [];
+	const contextFiles = new Map<number, string>();
 	for (const [index, question] of params.questions.entries()) {
 		const path = contextFilePath(question.context);
 		if (!path) {
@@ -24,6 +25,7 @@ export async function resolveContextFiles(
 		}
 		try {
 			questions.push({ ...question, context: await readContextFile(path) });
+			contextFiles.set(index, basename(path));
 		} catch (error) {
 			issues.push({
 				path: `questions[${index}].context`,
@@ -33,7 +35,7 @@ export async function resolveContextFiles(
 	}
 	return issues.length > 0
 		? { ok: false, issues }
-		: { ok: true, params: { ...params, questions } };
+		: { ok: true, params: { ...params, questions }, contextFiles };
 }
 
 /** A single-line absolute path is a file reference; anything else is text. */

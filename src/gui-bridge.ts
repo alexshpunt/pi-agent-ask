@@ -20,7 +20,7 @@ import {
 	type RemoteAskCompletedEvent,
 	type RemoteAskSubmitResultEvent,
 } from "./remote-ask.ts";
-import type { AskImage, AskQuestion } from "./types.ts";
+import type { AskImage } from "./types.ts";
 
 /**
  * Ask bridge v1 (LPT-2296 spike): the private channel between this extension and the GUI v2 broker
@@ -65,7 +65,7 @@ interface Flow {
 	ops: Map<string, Json>;
 	/** Place at the surface: the form with the lowest number owns it (first in, first out). */
 	order: number;
-	questions: AskQuestion[];
+	questions: ExternalAskRequest["questions"];
 	revision: number;
 	title?: string;
 	toolCallId: string;
