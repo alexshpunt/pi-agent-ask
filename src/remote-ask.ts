@@ -2,6 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type {
 	AskImage,
 	AskQuestion,
+	AskQuestionType,
 	AskResult,
 	AskSelectedOption,
 	AskState,
@@ -52,6 +53,11 @@ export type RemoteAskResponse =
 			kind: "answer";
 			/** Questions the user skipped explicitly, in any order; the result restores the original order. */
 			skipped?: string[];
+			/**
+			 * The type the user presented a question as (the TUI's type key), by question id.
+			 * A type equal to the current one changes nothing; a skipped question's entry is ignored.
+			 */
+			types?: Record<string, AskQuestionType>;
 	  }
 	| { comment?: string; kind: "cancel" };
 
@@ -279,7 +285,11 @@ export function applyRemoteAskResponse(
 		};
 	}
 
-	const skipped = applySkips(state, response);
+	const typed = applyTypes(state, response);
+	if (!typed.ok) {
+		return { ...typed, state };
+	}
+	const skipped = applySkips(typed.state, response);
 	if (!skipped.ok) {
 		return { ...skipped, state };
 	}
@@ -326,6 +336,57 @@ function validateComment(
 		return invalidAnswer("The comment must be a string within the text limit.");
 	}
 	return { ok: true, comment: comment.trim() ? comment : undefined };
+}
+
+/**
+ * Present questions as the user chose (the TUI's type key). Mirrors `setQuestionType`: the requested type is kept and
+ * `presentedType` is set only while it differs from it. The answer is validated afterwards under the new type.
+ */
+function applyTypes(
+	state: AskState,
+	response: Extract<RemoteAskResponse, { kind: "answer" }>
+):
+	| { ok: true; state: AskState }
+	| { error: "invalid_answer"; message: string; ok: false } {
+	if (response.types === undefined) {
+		return { ok: true, state };
+	}
+	if (!isPlainObject(response.types)) {
+		return invalidAnswer("Question types must be an object.");
+	}
+	const skipped = new Set(
+		Array.isArray(response.skipped) ? response.skipped : []
+	);
+	const types = response.types as Record<string, unknown>;
+	for (const [id, type] of Object.entries(types)) {
+		if (!state.questions.some((question) => question.id === id)) {
+			return invalidAnswer(`Unknown question id "${id}" in question types.`);
+		}
+		if (type !== "single" && type !== "multi") {
+			return invalidAnswer(
+				`The type for question "${id}" must be "single" or "multi".`
+			);
+		}
+	}
+	return {
+		ok: true,
+		state: {
+			...state,
+			questions: state.questions.map((question) => {
+				const type = types[question.id] as AskQuestionType | undefined;
+				if (!type || type === question.type || skipped.has(question.id)) {
+					return question;
+				}
+				const requestedType = question.requestedType ?? question.type;
+				return {
+					...question,
+					type,
+					requestedType,
+					presentedType: type === requestedType ? undefined : type,
+				};
+			}),
+		},
+	};
 }
 
 /** Move explicitly skipped questions out of navigation, keeping their original positions. */
@@ -852,6 +913,9 @@ export function parseRemoteResponse(
 				...(data.skipped === undefined
 					? {}
 					: { skipped: data.skipped as string[] }),
+				...(data.types === undefined
+					? {}
+					: { types: data.types as Record<string, AskQuestionType> }),
 			},
 		};
 	}
