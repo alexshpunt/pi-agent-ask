@@ -312,6 +312,39 @@ test("a user message releases a wait and puts the queue aside; the draft stays",
 	await h.stop();
 });
 
+test("only an acknowledged composer message for the current wait defers it", async () => {
+	const h = await harness();
+	const { requestId } = (await h.ask("first")).details;
+	const waiting = h.wait();
+	await h.hub.until(
+		() => typeof (h.hub.last("snapshot") as Json).waitId === "string",
+		"an explicit wait"
+	);
+	const { waitId } = h.hub.last("snapshot") as Json;
+	h.handlers.get("input")?.({
+		source: "rpc",
+		streamingBehavior: "steer",
+		text: "unmarked",
+	});
+	const stale = await h.hub.request("queue", {
+		action: "user-message",
+		waitId: "old-wait",
+	});
+	assert.equal(stale.result.aside, false);
+	assert.equal((h.hub.last("snapshot") as Json).waitId, waitId);
+
+	const accepted = await h.hub.request("queue", {
+		action: "user-message",
+		waitId,
+	});
+	assert.equal(accepted.result.aside, true);
+	assert.equal((h.hub.last("snapshot") as Json).waitId, undefined);
+	const result = await waiting;
+	assert.equal(result.details.reason, "user_message");
+	assert.deepEqual(result.details.pendingRequestIds, [requestId]);
+	await h.stop();
+});
+
 test("an answer to an idle agent wakes it; a cancel is context only and never wakes", async () => {
 	const h = await harness({ idle: true });
 	const a = (await h.ask("a")).details.requestId;

@@ -26,6 +26,8 @@ export interface GuiQueueListener {
 	onAside(aside: boolean): void;
 	/** The channel is up (again): every pending form must be presented. */
 	onConnected(): void;
+	/** Pi queued a real composer prompt during this wait. */
+	onUserMessage(waitId: string): void;
 }
 
 export interface GuiQueuePresenter {
@@ -37,6 +39,8 @@ export interface GuiQueuePresenter {
 	present(form: GuiQueuedForm): void;
 	/** The queue is put aside (true) or resumed (false): forms stay, only their place at the surface changes. */
 	setAside(aside: boolean): void;
+	/** Advertise the exact answer wait; undefined when not waiting. */
+	setWait(waitId: string | undefined): void;
 	/** Remove forms without an outcome: the branch changed or the runtime was disposed. Their journal is untouched. */
 	withdraw(flowIds: readonly string[]): void;
 }

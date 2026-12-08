@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type {
 	BoundaryResult,
 	ExtensionAPI,
@@ -49,6 +50,7 @@ import { waitForEditor } from "./ui/wait-for-editor.ts";
 
 interface Waiter {
 	cleanup: () => void;
+	id: string;
 	reject: (error: Error) => void;
 	requestIds: Set<string>;
 	resolve: (result: WaitForAnswersResult) => void;
@@ -140,9 +142,15 @@ export class BackgroundAskRuntime {
 	attachGui(presenter: GuiQueuePresenter): void {
 		this.stopListeningToGui?.();
 		this.gui = presenter;
+		presenter.setWait(this.waiter?.id);
 		this.stopListeningToGui = presenter.listen({
 			onConnected: () => this.syncGui(),
 			onAside: (aside) => this.guiAside(aside),
+			onUserMessage: (id) => {
+				if (this.waiter?.id === id) {
+					this.onUserInput();
+				}
+			},
 		});
 	}
 
@@ -357,6 +365,7 @@ export class BackgroundAskRuntime {
 				this.deliverIdle();
 			};
 			this.waiter = {
+				id: randomUUID(),
 				requestIds: new Set(
 					this.requests
 						.filter(
@@ -477,6 +486,7 @@ export class BackgroundAskRuntime {
 	}
 
 	private setWaitingStatus(active: boolean): void {
+		this.gui?.setWait(active ? this.waiter?.id : undefined);
 		if (active) {
 			this.endWaitingStatus ??= beginUserWait(
 				this.pi.events,

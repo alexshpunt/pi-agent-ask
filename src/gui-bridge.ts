@@ -107,6 +107,7 @@ export class AskGuiBridge implements GuiQueuePresenter {
 	private readonly listeners = new Set<GuiQueueListener>();
 	/** The background queue is put aside: its forms stay, but they do not take the surface. */
 	private aside = false;
+	private waitId?: string;
 	private orderCount = 0;
 	/** Answer images staged in chunks (ask bridge v1, "Images"). */
 	private readonly images = new ImageStage();
@@ -264,7 +265,14 @@ export class AskGuiBridge implements GuiQueuePresenter {
 		this.sendFlow(flow);
 	}
 
-	/** The queue's visibility. A resumed queue takes its place at the surface again, behind forms that arrived meanwhile. */
+	/** A connected broker can queue a real composer prompt during this wait. */
+	setWait(waitId: string | undefined): void {
+		if (this.waitId !== waitId) {
+			this.waitId = waitId;
+			this.snapshot();
+		}
+	}
+
 	setAside(aside: boolean): void {
 		if (this.aside === aside) {
 			return;
@@ -396,6 +404,7 @@ export class AskGuiBridge implements GuiQueuePresenter {
 				seq: 0,
 				session: this.session(),
 				aside: this.aside,
+				...(this.waitId ? { waitId: this.waitId } : {}),
 				flows: [...this.flows.values()].map((flow) => this.wire(flow)),
 			},
 			false
@@ -638,6 +647,14 @@ export class AskGuiBridge implements GuiQueuePresenter {
 	 */
 	private queue(request: Json): { error?: Json; result?: Json } {
 		const action = request.action;
+		if (action === "user-message" && typeof request.waitId === "string") {
+			if (request.waitId === this.waitId) {
+				for (const listener of [...this.listeners]) {
+					listener.onUserMessage(request.waitId);
+				}
+			}
+			return { result: { aside: this.aside } };
+		}
 		if ((action !== "aside" && action !== "resume") || !this.listeners.size) {
 			return {
 				error: { code: "bad-request", message: "Unknown queue action" },
