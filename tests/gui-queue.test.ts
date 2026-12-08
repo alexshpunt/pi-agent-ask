@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { registerAskTool } from "../src/ask-tool.ts";
 import { createBackgroundAskRuntime } from "../src/background-ask.ts";
-import { ASK_GUI_DRAFT_ENTRY } from "../src/background-ask-state.ts";
+import {
+	ASK_GUI_DRAFT_ENTRY,
+	ASK_QUEUED_ENTRY,
+} from "../src/background-ask-state.ts";
 import { DEFAULT_ASK_CONFIG } from "../src/config/defaults.ts";
 import { getAskConfigStore } from "../src/config/store.ts";
 import { registerWaitForAnswersTool } from "../src/wait-for-answers-tool.ts";
@@ -480,6 +486,61 @@ test("drafts are journaled, and a recovered session shows the queue again with i
 	assert.equal(reply.ok, true);
 	assert.equal(second.queue.pendingCount(), 0);
 	await second.stop();
+});
+
+test("queued file context keeps its basename after a restart; an old journal still shows the text", async (t) => {
+	const directory = await mkdtemp(join(tmpdir(), "ask-context-queue-"));
+	t.after(() => rm(directory, { recursive: true, force: true }));
+	const path = join(directory, "brief.txt");
+	const context = "Read this brief before choosing.";
+	await writeFile(path, context);
+
+	const first = await harness();
+	const params = form("file");
+	const question = { ...params.questions[0], context: path };
+	let journal: Json[];
+	let requestId: string;
+	try {
+		const response = await first.ask("file", {
+			...params,
+			questions: [question],
+		});
+		requestId = response.details.requestId;
+		assert.deepEqual(flowOf(first, requestId)?.questions[0].contextSource, {
+			kind: "file",
+			name: "brief.txt",
+		});
+		journal = JSON.parse(JSON.stringify(first.branch)) as Json[];
+		assert.equal(JSON.stringify(journal).includes(directory), false);
+	} finally {
+		await first.stop();
+	}
+
+	await rm(path);
+	for (const backwardCompatible of [false, true]) {
+		const branch = structuredClone(journal);
+		if (backwardCompatible) {
+			const queued = branch.find(
+				(entry) => entry.customType === ASK_QUEUED_ENTRY
+			);
+			assert(queued);
+			const { contextSources: _, ...legacy } = queued.data;
+			queued.data = legacy;
+		}
+		const reopened = await harness({ branch });
+		try {
+			reopened.queue.restore(reopened.piCtx as never);
+			await reopened.hub.until(() => flowOf(reopened, requestId) !== undefined);
+			const revived = flowOf(reopened, requestId)?.questions[0];
+			assert.equal(revived.context, context);
+			assert.deepEqual(
+				revived.contextSource,
+				backwardCompatible ? undefined : { kind: "file", name: "brief.txt" }
+			);
+		} finally {
+			await reopened.stop();
+		}
+	}
 });
 
 test("a queued form is presented when the channel comes up after the restore", async () => {

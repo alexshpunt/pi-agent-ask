@@ -21,7 +21,10 @@ import {
 import type { BackgroundAskRuntime } from "./background-ask.ts";
 import { AskQueuedSchema } from "./background-ask-state.ts";
 import { getAskConfigStore } from "./config/store.ts";
-import { resolveContextFiles } from "./context-files.ts";
+import {
+	type FileContextSources,
+	resolveContextFiles,
+} from "./context-files.ts";
 import { connectExternalAskUi, runExternalAskFlow } from "./external-ui.ts";
 import { reserveUserWait } from "./herdr-wait-state.ts";
 import type { RemoteAskRuntime } from "./remote-ask.ts";
@@ -71,8 +74,7 @@ export function registerAskTool(
 async function executeNonTuiAsk(
 	pi: Pick<ExtensionAPI, "events">,
 	ctx: ExtensionContext,
-	params: AskParams,
-	state: AskState,
+	{ params, state, contextSources }: PreparedAsk,
 	toolCallId: string,
 	signal: AbortSignal | undefined,
 	runtime?: RemoteAskRuntime
@@ -88,6 +90,7 @@ async function executeNonTuiAsk(
 		provider,
 		runtime,
 		state,
+		contextSources,
 		toolCallId,
 		signal,
 	});
@@ -95,6 +98,13 @@ async function executeNonTuiAsk(
 		ctx.abort();
 	}
 	return successfulResponse(result);
+}
+
+interface PreparedAsk {
+	backgroundOnly: boolean;
+	contextSources?: FileContextSources;
+	params: AskParams;
+	state: AskState;
 }
 
 /**
@@ -105,7 +115,7 @@ export async function prepareAsk(
 	input: AskParams,
 	isBackgroundOnly: () => boolean
 ): Promise<
-	| { backgroundOnly: boolean; ok: true; params: AskParams; state: AskState }
+	| ({ ok: true } & PreparedAsk)
 	| { issues: AskValidationIssue[]; ok: false; params: AskParams }
 > {
 	const resolved = await resolveContextFiles(input);
@@ -121,7 +131,15 @@ export async function prepareAsk(
 		presentSingleAsMulti: config.behaviour.presentSingleAsMulti,
 	});
 	return validation.ok
-		? { ok: true, backgroundOnly, params, state: validation.state }
+		? {
+				ok: true,
+				backgroundOnly,
+				contextSources: resolved.contextSources.length
+					? resolved.contextSources
+					: undefined,
+				params,
+				state: validation.state,
+			}
 		: { ok: false, params, issues: validation.issues };
 }
 
@@ -177,7 +195,7 @@ async function executeValidatedAsk(
 	if (!validation.ok) {
 		return invalidPayloadResponse(validation.params, validation.issues);
 	}
-	const { backgroundOnly, params } = validation;
+	const { params } = validation;
 	appendAskPayload(pi, {
 		params,
 		source: "tool",
@@ -194,13 +212,11 @@ async function executeValidatedAsk(
 			pi,
 			requestId,
 			toolCallId,
-			params,
-			validation.state,
+			validation,
 			signal,
 			ctx,
 			remoteAsk,
-			backgroundAsk,
-			backgroundOnly
+			backgroundAsk
 		);
 	} catch (error) {
 		appendAskHistoryCompletion(pi, {
@@ -215,14 +231,13 @@ async function executeRecordedAsk(
 	pi: Pick<ExtensionAPI, "appendEntry" | "events">,
 	requestId: string,
 	toolCallId: string,
-	params: AskParams,
-	state: AskState,
+	prepared: PreparedAsk,
 	signal: AbortSignal | undefined,
 	ctx: ExtensionContext,
 	remoteAsk?: RemoteAskRuntime,
-	backgroundAsk?: BackgroundAskRuntime,
-	backgroundOnly = false
+	backgroundAsk?: BackgroundAskRuntime
 ) {
+	const { backgroundOnly, contextSources, params, state } = prepared;
 	// A background ask is queued where the queue can show it: the TUI, or a connected GUI v2 (LPT-2300).
 	if (
 		params.background &&
@@ -234,7 +249,9 @@ async function executeRecordedAsk(
 			params,
 			ctx,
 			presentsSingleAsMulti(state),
-			toolCallId
+			toolCallId,
+			undefined,
+			contextSources
 		);
 		return {
 			content: [
@@ -251,8 +268,7 @@ async function executeRecordedAsk(
 		const response = await executeNonTuiAsk(
 			pi,
 			ctx,
-			params,
-			state,
+			prepared,
 			toolCallId,
 			signal,
 			remoteAsk

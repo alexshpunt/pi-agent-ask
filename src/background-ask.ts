@@ -28,6 +28,7 @@ import {
 	restoreQueueHidden,
 	type WaitForAnswersResult,
 } from "./background-ask-state.ts";
+import { type FileContextSources, guiQuestions } from "./context-files.ts";
 import {
 	type ExtensionAskAnsweredEvent,
 	PI_ASK_ANSWERED_EVENT,
@@ -212,7 +213,7 @@ export class BackgroundAskRuntime {
 			requestId: request.requestId,
 			toolCallId,
 			title: state.title,
-			questions: state.questions,
+			questions: guiQuestions(state.questions, request.contextSources),
 			draft: request.guiDraft,
 			onDraft: (draft) => this.saveGuiDraft(request, draft),
 		});
@@ -287,7 +288,8 @@ export class BackgroundAskRuntime {
 		ctx: ExtensionContext,
 		presentSingleAsMulti: boolean,
 		toolCallId?: string,
-		owner?: string
+		owner?: string,
+		contextSources?: FileContextSources
 	) {
 		this.context ??= ctx;
 		const parentToolCallId = toolCallId
@@ -300,6 +302,7 @@ export class BackgroundAskRuntime {
 				...(toolCallId ? { toolCallId } : {}),
 				...(parentToolCallId ? { parentToolCallId } : {}),
 				...(owner ? { owner } : {}),
+				contextSources,
 				params,
 				presentSingleAsMulti,
 			});
@@ -309,6 +312,7 @@ export class BackgroundAskRuntime {
 				toolCallId,
 				parentToolCallId,
 				owner,
+				contextSources,
 				params,
 				presentSingleAsMulti,
 				delivered: false,

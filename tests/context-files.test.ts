@@ -33,6 +33,9 @@ test("an absolute file path becomes the file's text without changing the input",
 		await readFile(path, "utf8")
 	);
 	assert.equal(input.questions[0].context, path);
+	assert.deepEqual(result.contextSources, [
+		{ questionIndex: 0, kind: "file", name: "context.txt" },
+	]);
 });
 
 test("text and relative paths stay text", async () => {
@@ -45,6 +48,7 @@ test("text and relative paths stay text", async () => {
 		assert.deepEqual(await resolveContextFiles(input), {
 			ok: true,
 			params: input,
+			contextSources: [],
 		});
 	}
 });

@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { registerAskTool } from "../src/ask-tool.ts";
 import { connectExternalAskUi } from "../src/external-ui.ts";
 import { ASK_BRIDGE_LIMITS, readAskBridgeEndpoint } from "../src/gui-bridge.ts";
 import {
@@ -7,6 +11,7 @@ import {
 	REMOTE_ASK_LIMITS,
 } from "../src/remote-ask.ts";
 import { createInitialState } from "../src/state/create.ts";
+import type { AskParams } from "../src/types.ts";
 import {
 	type Json,
 	open,
@@ -97,6 +102,68 @@ test("a foreground ask is a flow record; submit answers it exactly once and clos
 		"unknown"
 	);
 	await ctx.stop();
+});
+
+test("the GUI gets a file context basename without its path", async (t) => {
+	const directory = await mkdtemp(join(tmpdir(), "ask-context-"));
+	t.after(() => rm(directory, { recursive: true, force: true }));
+	const path = join(directory, "brief.txt");
+	const content = "A paragraph from the brief.\n".repeat(1000);
+	await writeFile(path, content);
+
+	const ctx = await setup();
+	t.after(() => ctx.stop());
+	const entries: unknown[] = [];
+	let execute:
+		| ((
+				id: string,
+				params: AskParams,
+				signal: AbortSignal,
+				onUpdate: undefined,
+				context: { mode: "rpc"; abort(): void }
+		  ) => Promise<unknown>)
+		| undefined;
+	registerAskTool(
+		{
+			events: ctx.bus,
+			appendEntry(_type: string, value: unknown) {
+				entries.push(value);
+			},
+			registerTool(tool: { execute: typeof execute }) {
+				execute = tool.execute;
+			},
+		} as never,
+		ctx.runtime
+	);
+	assert(execute);
+	const controller = new AbortController();
+	const pending = execute(
+		"file",
+		{
+			questions: [
+				{ ...questions[0], context: path },
+				{ ...questions[1], context: "A plain text context." },
+			],
+		},
+		controller.signal,
+		undefined,
+		{ mode: "rpc", abort: () => controller.abort() }
+	);
+	try {
+		await ctx.hub.until(() => ctx.hub.last("flow") !== undefined);
+		const flow = (ctx.hub.last("flow") as Json).flow;
+		const [file, text] = flow.questions;
+		assert.deepEqual(file.contextSource, { kind: "file", name: "brief.txt" });
+		assert.equal(file.contextClipped, true);
+		assert.equal(file.contextLength, content.length);
+		assert.equal(text.context, "A plain text context.");
+		assert.equal(Object.hasOwn(text, "contextSource"), false);
+		assert.equal(JSON.stringify(flow).includes(directory), false);
+		assert.equal(JSON.stringify(entries).includes("contextSource"), false);
+	} finally {
+		controller.abort();
+		await pending;
+	}
 });
 
 test("an invalid submit leaves the flow open and is answered the same way when repeated", async () => {
