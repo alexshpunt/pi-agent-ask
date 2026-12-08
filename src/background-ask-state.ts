@@ -3,6 +3,10 @@ import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { type AskDraft, restoreAskDraft } from "./ask-draft.ts";
 import { validateParams } from "./ask-tool-helpers.ts";
+import {
+	type FileContextSources,
+	FileContextSourcesSchema,
+} from "./context-files.ts";
 import { AskResultSchema } from "./result-schema.ts";
 import { AskParamsSchema } from "./schema.ts";
 import { prepareAskParams } from "./state/normalize.ts";
@@ -59,6 +63,7 @@ export const WaitForAnswersSchema = Type.Union([
 ]);
 
 const QueuedEntrySchema = Type.Object({
+	contextSources: Type.Optional(FileContextSourcesSchema),
 	version: Type.Literal(1),
 	requestId: Type.String(),
 	params: AskParamsSchema,
@@ -73,6 +78,7 @@ export type WaitForAnswersResult = Static<typeof WaitForAnswersSchema>;
 
 export interface QueuedRequest {
 	completion?: QueuedAnswer;
+	contextSources?: FileContextSources;
 	delivered: boolean;
 	draft?: AskDraft;
 	/** The GUI's draft of this form, when it was shown in GUI v2. */

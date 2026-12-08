@@ -21,7 +21,10 @@ import {
 import type { BackgroundAskRuntime } from "./background-ask.ts";
 import { AskQueuedSchema } from "./background-ask-state.ts";
 import { getAskConfigStore } from "./config/store.ts";
-import { resolveContextFiles } from "./context-files.ts";
+import {
+	type FileContextSources,
+	resolveContextFiles,
+} from "./context-files.ts";
 import { connectExternalAskUi, runExternalAskFlow } from "./external-ui.ts";
 import { reserveUserWait } from "./herdr-wait-state.ts";
 import type { RemoteAskRuntime } from "./remote-ask.ts";
@@ -71,7 +74,7 @@ export function registerAskTool(
 async function executeNonTuiAsk(
 	pi: Pick<ExtensionAPI, "events">,
 	ctx: ExtensionContext,
-	{ params, state, contextFiles }: PreparedAsk,
+	{ params, state, contextSources }: PreparedAsk,
 	toolCallId: string,
 	signal: AbortSignal | undefined,
 	runtime?: RemoteAskRuntime
@@ -87,7 +90,7 @@ async function executeNonTuiAsk(
 		provider,
 		runtime,
 		state,
-		contextFiles,
+		contextSources,
 		toolCallId,
 		signal,
 	});
@@ -99,7 +102,7 @@ async function executeNonTuiAsk(
 
 interface PreparedAsk {
 	backgroundOnly: boolean;
-	contextFiles: ReadonlyMap<number, string>;
+	contextSources?: FileContextSources;
 	params: AskParams;
 	state: AskState;
 }
@@ -131,7 +134,9 @@ export async function prepareAsk(
 		? {
 				ok: true,
 				backgroundOnly,
-				contextFiles: resolved.contextFiles,
+				contextSources: resolved.contextSources.length
+					? resolved.contextSources
+					: undefined,
 				params,
 				state: validation.state,
 			}
@@ -232,7 +237,7 @@ async function executeRecordedAsk(
 	remoteAsk?: RemoteAskRuntime,
 	backgroundAsk?: BackgroundAskRuntime
 ) {
-	const { backgroundOnly, params, state } = prepared;
+	const { backgroundOnly, contextSources, params, state } = prepared;
 	// A background ask is queued where the queue can show it: the TUI, or a connected GUI v2 (LPT-2300).
 	if (
 		params.background &&
@@ -244,7 +249,9 @@ async function executeRecordedAsk(
 			params,
 			ctx,
 			presentsSingleAsMulti(state),
-			toolCallId
+			toolCallId,
+			undefined,
+			contextSources
 		);
 		return {
 			content: [

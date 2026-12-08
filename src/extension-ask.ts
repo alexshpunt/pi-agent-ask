@@ -128,7 +128,8 @@ async function enqueueExtensionAsk(
 			request.ctx,
 			presentsSingleAsMulti(validation.state),
 			request.toolCallId,
-			request.owner
+			request.owner,
+			validation.contextSources
 		);
 	} catch (error) {
 		appendAskHistoryCompletion(pi, {

@@ -4,6 +4,11 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { withAskSurface } from "./ask-surface.ts";
 import {
+	type FileContextSources,
+	type GuiAskQuestion,
+	guiQuestions,
+} from "./context-files.ts";
+import {
 	applyRemoteAskResponse,
 	parseRemoteResponse,
 	type RemoteAskFlowHandle,
@@ -11,7 +16,7 @@ import {
 	type RemoteAskSubmitResolution,
 } from "./remote-ask.ts";
 import { toAskResult } from "./state/result.ts";
-import type { AskQuestion, AskResult, AskState } from "./types.ts";
+import type { AskResult, AskState } from "./types.ts";
 
 /** Synchronous, per-call negotiation with a trusted extension in this Pi process. */
 export const PI_ASK_EXTERNAL_UI_EVENT = "pi-agent-ask:external-ui";
@@ -19,9 +24,7 @@ export const PI_ASK_EXTERNAL_UI_EVENT = "pi-agent-ask:external-ui";
 /** A normalized foreground form. File contexts have been loaded as text. */
 export interface ExternalAskRequest {
 	flowId: string;
-	questions: Array<
-		AskQuestion & { contextSource?: { kind: "file"; name: string } }
-	>;
+	questions: GuiAskQuestion[];
 	/** Aborted on every terminal path. The provider must close its form and transport. */
 	signal: AbortSignal;
 	title?: string;
@@ -99,20 +102,18 @@ function externalRequest(
 		flowId,
 		toolCallId: input.toolCallId,
 		title: input.state.title,
-		questions: input.state.questions.map((question, index) => {
-			const name = input.contextFiles?.get(index);
-			return {
+		questions: guiQuestions(input.state.questions, input.contextSources).map(
+			(question) => ({
 				...question,
 				options: question.options.map((option) => ({ ...option })),
-				...(name ? { contextSource: { kind: "file" as const, name } } : {}),
-			};
-		}),
+			})
+		),
 		signal,
 	};
 }
 interface ExternalAskFlow {
 	/** Source metadata for the external view only; state and history keep the resolved text. */
-	contextFiles?: ReadonlyMap<number, string>;
+	contextSources?: FileContextSources;
 	provider: ExternalAskProvider;
 	runtime: RemoteAskRuntime;
 	signal?: AbortSignal;

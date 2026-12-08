@@ -1,4 +1,4 @@
-import type { AskQuestion } from "./types.ts";
+import type { GuiAskQuestion } from "./context-files.ts";
 
 /**
  * How the background queue reaches a GUI (LPT-2300). The queue's runtime owns the forms, their journal, waits and answer
@@ -14,7 +14,7 @@ export interface GuiQueuedForm {
 	flowId: string;
 	/** The form saved a draft; the runtime journals it so that it survives a restart of Pi. */
 	onDraft(draft: unknown): void;
-	questions: AskQuestion[];
+	questions: GuiAskQuestion[];
 	/** The queue's request id (the one in the receipt and in the journal). */
 	requestId: string;
 	title?: string;
