@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type {
 	BoundaryResult,
 	ExtensionAPI,
@@ -11,11 +12,13 @@ import {
 	type AskSurfaceReservation,
 	reserveAskSurface,
 } from "./ask-surface.ts";
+import { validateParams } from "./ask-tool-helpers.ts";
 import { formatQueuedAnswer } from "./background-answer.ts";
 import {
 	ASK_ANSWER_MESSAGE,
 	ASK_COMPLETED_ENTRY,
 	ASK_DRAFT_ENTRY,
+	ASK_GUI_DRAFT_ENTRY,
 	ASK_QUEUE_UI_ENTRY,
 	ASK_QUEUED_ENTRY,
 	getDeliveredRequestIds,
@@ -29,16 +32,25 @@ import {
 	type ExtensionAskAnsweredEvent,
 	PI_ASK_ANSWERED_EVENT,
 } from "./extension-ask.ts";
+import type { GuiQueuePresenter } from "./gui-queue.ts";
 import { beginUserWait } from "./herdr-wait-state.ts";
 import { imageContent } from "./images.ts";
-import type { RemoteAskRuntime } from "./remote-ask.ts";
-import type { AskParams } from "./types.ts";
+import {
+	applyRemoteAskResponse,
+	type RemoteAskFlowHandle,
+	type RemoteAskResponse,
+	type RemoteAskRuntime,
+	type RemoteAskSubmitResolution,
+} from "./remote-ask.ts";
+import { toAskResult } from "./state/result.ts";
+import type { AskParams, AskState } from "./types.ts";
 import { runAskFlow } from "./ui/controller.ts";
 import type { PersistentAskHandle } from "./ui/persistent-ask.ts";
 import { waitForEditor } from "./ui/wait-for-editor.ts";
 
 interface Waiter {
 	cleanup: () => void;
+	id: string;
 	reject: (error: Error) => void;
 	requestIds: Set<string>;
 	resolve: (result: WaitForAnswersResult) => void;
@@ -62,6 +74,14 @@ export class BackgroundAskRuntime {
 	private readonly routed = new Set<string>();
 	private readonly executionOwners = new Map<string, string | undefined>();
 	private waiter?: Waiter;
+	/** GUI v2 (LPT-2300): shows the forms instead of a TUI panel. Absent in a TUI session. */
+	private gui?: GuiQueuePresenter;
+	private stopListeningToGui?: () => void;
+	private readonly guiForms = new Map<
+		string,
+		{ flow: RemoteAskFlowHandle; state: AskState }
+	>();
+	private readonly guiDraftSignatures = new Map<string, string>();
 	private endWaitingStatus?: () => void;
 	private endQueueStatus?: () => void;
 	private stopWaitingForEditor?: () => void;
@@ -116,6 +136,150 @@ export class BackgroundAskRuntime {
 		this.executionOwners.delete(toolCallId);
 	}
 
+	// GUI v2 (LPT-2300) -------------------------------------------------------------------------
+
+	/** Show the queue in a GUI. The runtime keeps owning forms, journal, waits and delivery; the presenter only shows them. */
+	attachGui(presenter: GuiQueuePresenter): void {
+		this.stopListeningToGui?.();
+		this.gui = presenter;
+		presenter.setWait(this.waiter?.id);
+		this.stopListeningToGui = presenter.listen({
+			onConnected: () => this.syncGui(),
+			onAside: (aside) => this.guiAside(aside),
+			onUserMessage: (id) => {
+				if (this.waiter?.id === id) {
+					this.onUserInput();
+				}
+			},
+		});
+	}
+
+	/** Whether a background form can be shown now: in the TUI always, elsewhere only through a connected GUI. */
+	canPresent(ctx: Pick<ExtensionContext, "mode">): boolean {
+		return ctx.mode === "tui" || Boolean(this.gui?.connected);
+	}
+
+	/** True when forms of a non-TUI session are shown by a GUI (even while its channel is briefly down). */
+	get guiAttached(): boolean {
+		return this.gui !== undefined;
+	}
+
+	private guiAside(aside: boolean): void {
+		if (aside) {
+			this.defer("hidden");
+			return;
+		}
+		this.setHidden(false);
+	}
+
+	/** Present every pending form that the GUI does not show yet, and the queue's visibility. Idempotent. */
+	private syncGui(): void {
+		const gui = this.gui;
+		if (!(gui?.connected && this.remoteAsk && this.context)) {
+			return;
+		}
+		gui.setAside(this.hidden);
+		for (const request of this.requests) {
+			if (!(request.completion || this.guiForms.has(request.requestId))) {
+				this.presentGuiForm(gui, this.remoteAsk, request);
+			}
+		}
+	}
+
+	private presentGuiForm(
+		gui: GuiQueuePresenter,
+		remoteAsk: RemoteAskRuntime,
+		request: QueuedRequest
+	): void {
+		const validation = validateParams(request.params, {
+			presentSingleAsMulti: request.presentSingleAsMulti,
+		});
+		if (!validation.ok) {
+			return;
+		}
+		const { state } = validation;
+		const toolCallId = request.toolCallId ?? request.requestId;
+		const flow = remoteAsk.startFlow({
+			source: "tool",
+			toolCallId,
+			title: state.title,
+			questions: state.questions,
+			onSubmit: (response) => this.submitGui(request, response),
+		});
+		this.guiForms.set(request.requestId, { flow, state });
+		gui.present({
+			flowId: flow.flowId,
+			requestId: request.requestId,
+			toolCallId,
+			title: state.title,
+			questions: state.questions,
+			draft: request.guiDraft,
+			onDraft: (draft) => this.saveGuiDraft(request, draft),
+		});
+	}
+
+	/** The GUI's answer or cancellation, validated by the shared remote rules and routed once like any queued answer. */
+	private submitGui(
+		request: QueuedRequest,
+		response: RemoteAskResponse
+	): RemoteAskSubmitResolution {
+		const form = this.guiForms.get(request.requestId);
+		if (!form || request.completion) {
+			return {
+				ok: false,
+				error: "flow_not_found",
+				message: "Ask flow is not active.",
+			};
+		}
+		const applied = applyRemoteAskResponse(form.state, response);
+		if (!applied.ok) {
+			return applied;
+		}
+		const result = toAskResult(applied.state);
+		this.guiForms.delete(request.requestId);
+		this.guiDraftSignatures.delete(request.requestId);
+		// Journal and route first (answers are never prompts), then let the bridge close the flow.
+		this.complete(request, {
+			requestId: request.requestId,
+			result,
+			...(request.parentToolCallId
+				? { parentToolCallId: request.parentToolCallId }
+				: {}),
+		});
+		form.flow.complete(result);
+		return { ok: true };
+	}
+
+	private saveGuiDraft(request: QueuedRequest, draft: unknown): void {
+		if (request.completion) {
+			return;
+		}
+		const signature = JSON.stringify(draft);
+		if (this.guiDraftSignatures.get(request.requestId) === signature) {
+			return;
+		}
+		this.guiDraftSignatures.set(request.requestId, signature);
+		request.guiDraft = draft;
+		this.pi.appendEntry(ASK_GUI_DRAFT_ENTRY, {
+			requestId: request.requestId,
+			draft,
+		});
+	}
+
+	/** Take every form back from the GUI without an outcome; the journal keeps them. */
+	private withdrawGui(): void {
+		if (!this.guiForms.size) {
+			return;
+		}
+		const flowIds = [...this.guiForms.values()].map(({ flow }) => flow.flowId);
+		for (const { flow } of this.guiForms.values()) {
+			flow.dispose();
+		}
+		this.guiForms.clear();
+		this.guiDraftSignatures.clear();
+		this.gui?.withdraw(flowIds);
+	}
+
 	/** Persist before returning. Background forms do not own the agent's abort signal. */
 	enqueue(
 		requestId: string,
@@ -155,6 +319,7 @@ export class BackgroundAskRuntime {
 			this.waiter?.requestIds.add(requestId);
 		}
 		this.updateStatus();
+		this.syncGui();
 		this.start();
 		return {
 			status: "queued" as const,
@@ -200,6 +365,7 @@ export class BackgroundAskRuntime {
 				this.deliverIdle();
 			};
 			this.waiter = {
+				id: randomUUID(),
 				requestIds: new Set(
 					this.requests
 						.filter(
@@ -274,8 +440,11 @@ export class BackgroundAskRuntime {
 		this.hidden = hidden;
 		this.pi.appendEntry(ASK_QUEUE_UI_ENTRY, { hidden });
 		this.panel?.setHidden(hidden);
+		this.gui?.setAside(hidden);
 		for (const request of this.requests) {
 			if (
+				// A GUI's forms hold no TUI surface; a reservation here would block every later foreground form.
+				this.context?.mode !== "tui" ||
 				request.completion ||
 				(request.requestId === this.activeRequestId && this.panel)
 			) {
@@ -317,6 +486,7 @@ export class BackgroundAskRuntime {
 	}
 
 	private setWaitingStatus(active: boolean): void {
+		this.gui?.setWait(active ? this.waiter?.id : undefined);
 		if (active) {
 			this.endWaitingStatus ??= beginUserWait(
 				this.pi.events,
@@ -351,6 +521,15 @@ export class BackgroundAskRuntime {
 		this.hidden = restoreQueueHidden(ctx.sessionManager.getBranch());
 		this.routed.clear();
 		if (ctx.mode !== "tui") {
+			if (this.gui) {
+				this.syncGui();
+				const signal = this.generation.signal;
+				queueMicrotask(() => {
+					if (!signal.aborted) {
+						this.deliverIdle();
+					}
+				});
+			}
 			return;
 		}
 		for (const request of this.requests) {
@@ -382,6 +561,7 @@ export class BackgroundAskRuntime {
 	dispose(): void {
 		this.stopWaitingForEditor?.();
 		this.stopWaitingForEditor = undefined;
+		this.withdrawGui();
 		this.generation.abort();
 		for (const surface of this.surfaces.values()) {
 			surface.cancel();
@@ -412,7 +592,7 @@ export class BackgroundAskRuntime {
 		event: { entries: SessionBoundaryDraft[] },
 		ctx: ExtensionContext
 	): BoundaryResult | undefined {
-		if (ctx.mode !== "tui") {
+		if (ctx.mode !== "tui" && !this.gui) {
 			return;
 		}
 		const answers = this.readyAnswers();
@@ -650,6 +830,7 @@ export class BackgroundAskRuntime {
 		this.surfaces.delete(request.requestId);
 		request.completion = completion;
 		request.draft = undefined;
+		request.guiDraft = undefined;
 		this.draftSignatures.delete(request.requestId);
 		this.updateStatus();
 		this.finishWait();

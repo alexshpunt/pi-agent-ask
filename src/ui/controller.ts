@@ -165,7 +165,15 @@ export function runAskFlow(
 	if (ctx.mode !== "tui" || options.background) {
 		return run();
 	}
-	return (options.surface ?? reserveAskSurface()).run(options.signal, run);
+	// A foreground call blocks Herdr from the moment it asks, also while it waits for the surface behind a queue panel or an
+	// earlier form: otherwise status flickers to idle between the owner that leaves and the form that takes its place.
+	const endWait = beginUserWait(
+		options.herdrEvents,
+		"Waiting for user response"
+	);
+	return (options.surface ?? reserveAskSurface())
+		.run(options.signal, run)
+		.finally(endWait);
 }
 
 async function runAskFlowOnSurface(
@@ -198,9 +206,6 @@ async function runAskFlowOnSurface(
 		if (!options.background) {
 			ctx.ui.setWorkingVisible(false);
 		}
-		const endWait = options.background
-			? undefined
-			: beginUserWait(options.herdrEvents, "Waiting for user response");
 		try {
 			const factory = (...args: [Tui, Theme, Keybindings, Done]) =>
 				createAskFlowController(args, {
@@ -224,7 +229,6 @@ async function runAskFlowOnSurface(
 			if (!options.background) {
 				ctx.ui.setWorkingVisible(true);
 			}
-			endWait?.();
 		}
 	};
 	return run();

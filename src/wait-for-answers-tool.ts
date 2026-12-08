@@ -30,8 +30,10 @@ export function registerWaitForAnswersTool(
 					"wait_for_answers is unavailable in background-only mode. End your turn and receive answers asynchronously."
 				);
 			}
-			if (ctx.mode !== "tui") {
-				throw new Error("wait_for_answers requires interactive TUI mode.");
+			if (ctx.mode !== "tui" && !queue.canPresent(ctx)) {
+				throw new Error(
+					"wait_for_answers requires interactive TUI mode or a connected GUI."
+				);
 			}
 			const result = await queue.wait(signal);
 			return {

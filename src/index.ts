@@ -22,8 +22,12 @@ export default function askExtension(pi: ExtensionAPI) {
 		remoteAsk.disposeAll();
 	});
 	// Active only when the GUI v2 broker passed its private endpoint; otherwise nothing changes.
-	startAskGuiBridge(pi);
+	const guiBridge = startAskGuiBridge(pi);
 	const backgroundAsk = createBackgroundAskRuntime(pi, remoteAsk);
+	if (guiBridge) {
+		// The same queue, journal, waits and delivery as in the TUI; the GUI only shows the forms (LPT-2300).
+		backgroundAsk.attachGui(guiBridge);
+	}
 	pi.on("session_shutdown", () => removePendingPublisher());
 	const removePendingPublisher = pi.events.on(
 		"agent:pending-work",
