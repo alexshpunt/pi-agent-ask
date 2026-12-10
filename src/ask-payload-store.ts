@@ -3,6 +3,7 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { Value } from "typebox/value";
+import { expandAskCheckpoint } from "./ask-checkpoint.ts";
 import { validateParams } from "./ask-tool-helpers.ts";
 import { AskParamsSchema } from "./schema.ts";
 import { prepareAskParams } from "./state/normalize.ts";
@@ -37,7 +38,9 @@ export function findPayloadForSourceEntry(
 	sourceEntryId: string,
 	source: AskPayloadSource
 ): AskPayloadEntryData | undefined {
-	for (const entry of [...ctx.sessionManager.getBranch()].reverse()) {
+	for (const entry of expandAskCheckpoint(
+		ctx.sessionManager.getBranch()
+	).reverse()) {
 		if (!isAskPayloadEntry(entry)) {
 			continue;
 		}

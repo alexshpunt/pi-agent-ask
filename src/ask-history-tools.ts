@@ -5,7 +5,7 @@ import type {
 import { Type } from "typebox";
 import {
 	hasCommittedAnswer,
-	readAskHistory,
+	readSessionAskHistory,
 	selectAskHistory,
 } from "./ask-history.ts";
 import { exportAskHistory } from "./ask-history-export.ts";
@@ -72,7 +72,7 @@ function response<T>(data: T) {
 	};
 }
 function records(ctx: ExtensionContext) {
-	return readAskHistory(ctx.sessionManager.getBranch());
+	return readSessionAskHistory(ctx.sessionManager);
 }
 function summary(record: HistoryRecord) {
 	const { question, answer, error: _error, ...rest } = record;
@@ -119,9 +119,9 @@ export function registerAskHistoryTools(pi: ExtensionAPI): void {
 		}),
 		annotations: { readOnlyHint: true, openWorldHint: false },
 		...renderers,
-		execute(_id, params, _signal, _update, ctx) {
+		async execute(_id, params, _signal, _update, ctx) {
 			const query = params.query?.trim().toLowerCase();
-			const matches = records(ctx).filter(
+			const matches = (await records(ctx)).filter(
 				(record) =>
 					(!params.answeredOnly || hasCommittedAnswer(record.answer)) &&
 					(!query || JSON.stringify(record).toLowerCase().includes(query))
@@ -148,8 +148,8 @@ export function registerAskHistoryTools(pi: ExtensionAPI): void {
 		outputSchema: Type.Object({ record: HistoryRecordSchema }),
 		annotations: { readOnlyHint: true, openWorldHint: false },
 		...renderers,
-		execute(_id, key, _signal, _update, ctx) {
-			const [record] = selectAskHistory(records(ctx), [key]);
+		async execute(_id, key, _signal, _update, ctx) {
+			const [record] = selectAskHistory(await records(ctx), [key]);
 			return Promise.resolve(historyResponse(record));
 		},
 	});
@@ -173,7 +173,7 @@ export function registerAskHistoryTools(pi: ExtensionAPI): void {
 		},
 		...renderers,
 		async execute(_id, params, _signal, _update, ctx) {
-			const selected = selectAskHistory(records(ctx), params.keys);
+			const selected = selectAskHistory(await records(ctx), params.keys);
 			return response(await exportAskHistory(params.path, ctx.cwd, selected));
 		},
 	});

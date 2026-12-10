@@ -6,6 +6,7 @@ import type {
 	SessionBoundaryDraft,
 } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
+import { expandAskCheckpoint } from "./ask-checkpoint.ts";
 import type { AskDraft } from "./ask-draft.ts";
 import { appendAskHistoryCompletion } from "./ask-history.ts";
 import {
@@ -405,7 +406,9 @@ export class BackgroundAskRuntime {
 
 	/** Verify routed claims against finalized transcript entries before the next model turn. */
 	reconcileDelivery(ctx: ExtensionContext): void {
-		const delivered = getDeliveredRequestIds(ctx.sessionManager.getBranch());
+		const delivered = getDeliveredRequestIds(
+			expandAskCheckpoint(ctx.sessionManager.getBranch())
+		);
 		for (const request of this.requests) {
 			request.delivered = delivered.has(request.requestId);
 			if (request.delivered) {
@@ -591,7 +594,9 @@ export class BackgroundAskRuntime {
 		this.dispose();
 		this.generation = new AbortController();
 		this.context = ctx;
-		this.requests = restoreQueuedRequests(ctx.sessionManager.getBranch());
+		this.requests = restoreQueuedRequests(
+			expandAskCheckpoint(ctx.sessionManager.getBranch())
+		);
 		this.inbox?.reconcile(
 			"queue:",
 			new Set(
@@ -603,7 +608,9 @@ export class BackgroundAskRuntime {
 		for (const request of this.requests) {
 			this.mirrorRequest(request);
 		}
-		this.hidden = restoreQueueHidden(ctx.sessionManager.getBranch());
+		this.hidden = restoreQueueHidden(
+			expandAskCheckpoint(ctx.sessionManager.getBranch())
+		);
 		this.routed.clear();
 		if (ctx.mode !== "tui") {
 			if (this.gui) {

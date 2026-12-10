@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import type {
 	ExtensionAPI,
 	SessionEntry,
 } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 import { Value } from "typebox/value";
 import {
 	type HistoryCompletion,
@@ -55,6 +57,81 @@ export function appendAskHistoryCompletion(
 		COMPLETION_ENTRY,
 		structuredClone({ version: 1, ...completion } satisfies HistoryCompletion)
 	);
+}
+
+const ArchivedEntrySchema = Type.Object({
+	id: Type.String(),
+	parentId: Type.Union([Type.String(), Type.Null()]),
+	type: Type.String(),
+});
+
+type HistorySession = Pick<
+	import("@earendil-works/pi-coding-agent").SessionManager,
+	"getSessionFile" | "getEntries" | "getBranch" | "getLeafId"
+>;
+
+/** Recover the active ancestry removed by pi-compact without including sibling branches. */
+export async function readSessionAskHistory(
+	manager: HistorySession
+): Promise<HistoryRecord[]> {
+	const sessionFile = manager.getSessionFile();
+	if (!sessionFile?.endsWith(".jsonl")) {
+		return readAskHistory(manager.getBranch());
+	}
+	const archivePath = `${sessionFile.slice(0, -".jsonl".length)}.archive.jsonl`;
+	let archive: string;
+	try {
+		archive = await readFile(archivePath, "utf8");
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+			return readAskHistory(manager.getBranch());
+		}
+		throw error;
+	}
+	const branch = restoreArchivedBranch(archive, archivePath, manager);
+
+	return readAskHistory(branch.reverse());
+}
+
+function restoreArchivedBranch(
+	archive: string,
+	archivePath: string,
+	manager: HistorySession
+): SessionEntry[] {
+	const entries = new Map(
+		manager.getEntries().map((entry) => [entry.id, entry])
+	);
+	const archived = new Set<string>();
+	for (const line of archive.split("\n")) {
+		if (!line.trim()) {
+			continue;
+		}
+		const entry: unknown = JSON.parse(line);
+		if (!Value.Check(ArchivedEntrySchema, entry)) {
+			throw new Error(`Invalid session archive entry in ${archivePath}`);
+		}
+		// The earliest version precedes all later rewrites of this same entry.
+		if (!archived.has(entry.id)) {
+			entries.set(entry.id, entry as SessionEntry);
+			archived.add(entry.id);
+		}
+	}
+	const branch: SessionEntry[] = [];
+	const visited = new Set<string>();
+	let id = manager.getLeafId();
+	while (id !== null) {
+		if (visited.has(id)) {
+			throw new Error(`Cycle in session history at ${id}`);
+		}
+		visited.add(id);
+		const entry = entries.get(id);
+		if (!entry) {
+			throw new Error(`Missing session history entry ${id}`);
+		}
+		branch.push(entry);
+		id = entry.parentId;
+	}
+	return branch;
 }
 
 /** Rebuild from the selected branch only, never from a summary or other file entries. */

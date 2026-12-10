@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
 	SessionManager,
@@ -100,4 +103,76 @@ test("list paging, answer filtering and read schemas keep keys and notes intact"
 		MISSING_KEY_RE
 	);
 	assert.equal(readAskHistory(manager.getBranch()).length, 2);
+});
+
+test("history follows original ancestry through a compacted archive, excluding siblings", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "ask-history-"));
+	try {
+		const manager = SessionManager.inMemory();
+		const pi = {
+			appendEntry: (type: string, data: unknown) => {
+				manager.appendCustomEntry(type, data);
+			},
+		};
+		const state = createInitialState({
+			questions: [
+				{
+					id: "q",
+					prompt: "Question",
+					options: [{ value: "yes", label: "Yes" }],
+				},
+			],
+		});
+		const common = appendAskHistoryRequest(pi, "common", state, false);
+		const commonLeaf = manager.getLeafId();
+		assert(commonLeaf);
+		const sibling = appendAskHistoryRequest(pi, "sibling", state, false);
+		manager.branch(commonLeaf);
+		const active = appendAskHistoryRequest(pi, "active", state, false);
+		const entries = manager.getEntries();
+		const originalActive = entries.find(
+			(entry) => entry.id === manager.getLeafId()
+		);
+		assert(originalActive);
+		const liveActive = { ...originalActive, parentId: null };
+		const sessionFile = join(directory, "session.jsonl");
+		await writeFile(
+			join(directory, "session.archive.jsonl"),
+			`${entries.map((entry) => JSON.stringify(entry)).join("\n")}\n`
+		);
+		const tools = new Map<string, ToolDefinition>();
+		registerAskHistoryTools({
+			registerTool: (tool: ToolDefinition) => {
+				tools.set(tool.name, tool);
+			},
+		} as never);
+		const list = tools.get("list_ask_history");
+		assert(list);
+		const ctx = {
+			cwd: directory,
+			sessionManager: {
+				getSessionFile: () => sessionFile,
+				getBranch: () => [liveActive],
+				getEntries: () => [liveActive],
+				getLeafId: () => liveActive.id,
+			},
+		};
+		const result = await list.execute(
+			"probe",
+			{},
+			undefined,
+			undefined,
+			ctx as never
+		);
+		const records = (
+			result.structuredContent as { records: Array<{ requestId: string }> }
+		).records;
+		assert.deepEqual(
+			records.map((record) => record.requestId),
+			[common, active]
+		);
+		assert(!records.some((record) => record.requestId === sibling));
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
 });

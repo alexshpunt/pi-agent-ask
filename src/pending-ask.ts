@@ -5,6 +5,7 @@ import type {
 	SessionEntry,
 } from "@earendil-works/pi-coding-agent";
 import { Value } from "typebox/value";
+import { expandAskCheckpoint } from "./ask-checkpoint.ts";
 import { findPayloadForSourceEntry } from "./ask-payload-store.ts";
 import { validateParams } from "./ask-tool-helpers.ts";
 import { ASK_QUEUED_ENTRY } from "./background-ask-state.ts";
@@ -30,7 +31,7 @@ export function appendPendingAskDismissal(
 export function findPendingAskToolCall(
 	ctx: Pick<ExtensionContext, "sessionManager">
 ): PendingAskToolCall | undefined {
-	const branch = ctx.sessionManager.getBranch();
+	const branch = expandAskCheckpoint(ctx.sessionManager.getBranch());
 	const resolvedToolCallIds = collectResolvedToolCallIds(branch);
 
 	for (let entryIndex = branch.length - 1; entryIndex >= 0; entryIndex--) {
