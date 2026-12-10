@@ -11,6 +11,7 @@ import type {
 
 export const PI_ASK_STARTED_EVENT = "pi-agent-ask:started";
 export const PI_ASK_COMPLETED_EVENT = "pi-agent-ask:completed";
+export const PI_ASK_WITHDRAWN_EVENT = "pi-agent-ask:withdrawn";
 export const PI_ASK_SUBMIT_EVENT = "pi-agent-ask:submit";
 export const PI_ASK_SUBMIT_RESULT_EVENT = "pi-agent-ask:submit-result";
 
@@ -135,6 +136,10 @@ export interface RemoteAskRuntime {
 		createdAt: number;
 	}>;
 	startFlow: (flow: RemoteAskFlowInput) => RemoteAskFlowHandle;
+	submit: (
+		flowId: string,
+		response: RemoteAskResponse
+	) => RemoteAskSubmitResolution;
 }
 
 type EventBus = ExtensionAPI["events"];
@@ -150,6 +155,16 @@ export function createRemoteAskRuntime(events: EventBus): RemoteAskRuntime {
 		disposeAll() {
 			activeFlows.clear();
 			unsubscribeSubmit();
+		},
+		submit(flowId, response) {
+			const flow = activeFlows.get(flowId);
+			return flow
+				? flow.onSubmit(response)
+				: {
+						ok: false,
+						error: "flow_not_found",
+						message: "Ask flow is not active.",
+					};
 		},
 		startFlow(flow) {
 			return startRemoteAskFlow(events, activeFlows, flow);
@@ -234,7 +249,13 @@ function startRemoteAskFlow(
 			if (completed) {
 				return;
 			}
+			completed = true;
 			activeFlows.delete(flowId);
+			events.emit(PI_ASK_WITHDRAWN_EVENT, {
+				version: 1,
+				flowId,
+				toolCallId: flow.toolCallId,
+			});
 		},
 	};
 }

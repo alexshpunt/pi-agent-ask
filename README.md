@@ -54,6 +54,8 @@ A small indicator below the editor shows how many questions belong to unfinished
 
 Press `Esc` in the question panel or run `/ask-defer` to put all questions aside. The queue and drafts stay saved; `/ask-queue` reopens them. Press `D` on a question to skip just that question. Cancelling a background form cancels that question, not the agent.
 
+If Plannotator is installed and its Inbox is on, each form also appears in the local Inbox. Answer in either place; the first submission closes the other view. Inbox cards are grouped under the repository's main checkout, including questions from its worktrees. No Inbox tool is added to the agent.
+
 On Review, highlight Submit or Cancel and press `n` to add a text comment. Enter saves it; then confirm the action. A commented cancellation reaches the agent as a cancellation, not approval.
 
 The agent can call `wait_for_answers` to wait for your answers. Hiding the panel or sending a normal message releases that wait without cancelling the questions.

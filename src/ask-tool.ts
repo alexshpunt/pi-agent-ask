@@ -27,6 +27,8 @@ import {
 } from "./context-files.ts";
 import { connectExternalAskUi, runExternalAskFlow } from "./external-ui.ts";
 import { reserveUserWait } from "./herdr-wait-state.ts";
+import { runInboxForeground } from "./inbox-foreground.ts";
+import type { InboxMirror } from "./inbox-mirror.ts";
 import type { RemoteAskRuntime } from "./remote-ask.ts";
 import { AskOutputSchema, toAskOutput } from "./result-schema.ts";
 import { AskBackgroundOnlyParamsSchema, AskParamsSchema } from "./schema.ts";
@@ -38,7 +40,8 @@ export function registerAskTool(
 	pi: ExtensionAPI,
 	remoteAsk?: RemoteAskRuntime,
 	backgroundAsk?: BackgroundAskRuntime,
-	isBackgroundOnly: () => boolean = () => false
+	isBackgroundOnly: () => boolean = () => false,
+	inbox?: InboxMirror
 ) {
 	const backgroundOnly = isBackgroundOnly();
 	pi.registerTool({
@@ -64,7 +67,8 @@ export function registerAskTool(
 				ctx,
 				remoteAsk,
 				backgroundAsk,
-				isBackgroundOnly
+				isBackgroundOnly,
+				inbox
 			),
 		renderCall: renderAskToolCall,
 		renderResult: renderAskToolResult,
@@ -157,7 +161,8 @@ async function executeAskTool(
 	ctx: ExtensionContext,
 	remoteAsk?: RemoteAskRuntime,
 	backgroundAsk?: BackgroundAskRuntime,
-	isBackgroundOnly: () => boolean = () => false
+	isBackgroundOnly: () => boolean = () => false,
+	inbox?: InboxMirror
 ) {
 	// A foreground call holds an already blocked status from the moment the tool starts, not after loading its contexts and
 	// settings: a queued form that is answered in between would otherwise let the status drop to idle for a moment.
@@ -174,7 +179,8 @@ async function executeAskTool(
 			ctx,
 			remoteAsk,
 			backgroundAsk,
-			isBackgroundOnly
+			isBackgroundOnly,
+			inbox
 		);
 	} finally {
 		endBlocked?.();
@@ -189,7 +195,8 @@ async function executeValidatedAsk(
 	ctx: ExtensionContext,
 	remoteAsk?: RemoteAskRuntime,
 	backgroundAsk?: BackgroundAskRuntime,
-	isBackgroundOnly: () => boolean = () => false
+	isBackgroundOnly: () => boolean = () => false,
+	inbox?: InboxMirror
 ) {
 	const validation = await prepareAsk(input, isBackgroundOnly);
 	if (!validation.ok) {
@@ -216,7 +223,8 @@ async function executeValidatedAsk(
 			signal,
 			ctx,
 			remoteAsk,
-			backgroundAsk
+			backgroundAsk,
+			inbox
 		);
 	} catch (error) {
 		appendAskHistoryCompletion(pi, {
@@ -235,7 +243,8 @@ async function executeRecordedAsk(
 	signal: AbortSignal | undefined,
 	ctx: ExtensionContext,
 	remoteAsk?: RemoteAskRuntime,
-	backgroundAsk?: BackgroundAskRuntime
+	backgroundAsk?: BackgroundAskRuntime,
+	inbox?: InboxMirror
 ) {
 	const { backgroundOnly, contextSources, params, state } = prepared;
 	// A background ask is queued where the queue can show it: the TUI, or a connected GUI v2 (LPT-2300).
@@ -278,12 +287,21 @@ async function executeRecordedAsk(
 	if (params.background) {
 		throw new Error("Background question queue is unavailable.");
 	}
-	const result = await runAskFlow(ctx, params, {
+	const result = await runInboxForeground({
+		inbox,
+		events: pi.events,
+		remote: remoteAsk,
+		state,
+		toolCallId,
 		signal,
-		remote: remoteAsk
-			? { runtime: remoteAsk, source: "tool", toolCallId }
-			: undefined,
-		herdrEvents: pi.events,
+		run: (formSignal) =>
+			runAskFlow(ctx, params, {
+				signal: formSignal,
+				remote: remoteAsk
+					? { runtime: remoteAsk, source: "tool", toolCallId }
+					: undefined,
+				herdrEvents: pi.events,
+			}),
 	});
 	return recordResponse(pi, requestId, successfulResponse(result));
 }

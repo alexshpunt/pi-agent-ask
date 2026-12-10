@@ -170,6 +170,12 @@ function harness() {
 		get aborts() {
 			return aborts;
 		},
+		get questionFocused() {
+			return (
+				typeof (focused as { handleInput?: unknown })?.handleInput ===
+				"function"
+			);
+		},
 		cancelForm() {
 			(focused as { handleInput: (data: string) => void }).handleInput(
 				"\u0003"
@@ -1143,5 +1149,40 @@ test("automatic and waited image answers keep complete data on exactly one model
 		}
 		h.runtime.reconcileDelivery(h.ctx as never);
 		assert.deepEqual((await h.runtime.wait(undefined)).results, []);
+	}
+});
+
+test("an Inbox answer for a queued form does not close the active terminal form", async () => {
+	const h = harness();
+	const forms = new Map<string, { submit: (response: unknown) => boolean }>();
+	const closed: string[] = [];
+	h.runtime.attachInbox({
+		open: (form: { id: string; submit: (response: unknown) => boolean }) =>
+			forms.set(form.id, form),
+		close: (id: string) => closed.push(id),
+		reconcile: () => undefined,
+	} as never);
+	try {
+		h.runtime.enqueue("first", params, h.ctx as never, false);
+		h.runtime.enqueue("second", params, h.ctx as never, false);
+		await tick();
+		assert.equal(h.forms.length, 1);
+		assert.equal(
+			forms
+				.get("queue:second")
+				?.submit({ kind: "answer", answers: { choice: { values: ["yes"] } } }),
+			true
+		);
+		assert.equal(h.runtime.pendingCount(), 1);
+		assert.deepEqual(closed, ["queue:second"]);
+		h.setEditorReady(true);
+		h.runtime.open(h.ctx as never);
+		assert.equal(h.questionFocused, true);
+		h.forms[0](answer);
+		await tick();
+		assert.equal(h.runtime.pendingCount(), 0);
+		assert.deepEqual(closed, ["queue:second", "queue:first"]);
+	} finally {
+		h.runtime.dispose();
 	}
 });

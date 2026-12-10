@@ -9,8 +9,11 @@ import {
 } from "./ask-history.ts";
 import { reserveRecoverySurfaces } from "./ask-recovery-order.ts";
 import type { AskSurfaceReservation } from "./ask-surface.ts";
+import { prepareAsk } from "./ask-tool.ts";
 import { successfulResponse } from "./ask-tool-helpers.ts";
 import type { BackgroundAskRuntime } from "./background-ask.ts";
+import { runInboxForeground } from "./inbox-foreground.ts";
+import type { InboxMirror } from "./inbox-mirror.ts";
 import {
 	appendPendingAskDismissal,
 	findPendingAskToolCall,
@@ -29,7 +32,8 @@ const DISMISS_NOTICE = "Unanswered ask_user form dismissed.";
 export function registerPendingAskResume(
 	pi: ExtensionAPI,
 	remoteAsk: RemoteAskRuntime,
-	backgroundAsk?: BackgroundAskRuntime
+	backgroundAsk?: BackgroundAskRuntime,
+	inbox?: InboxMirror
 ): void {
 	let generation = new AbortController();
 	let pendingAsk: PendingAskToolCall | undefined;
@@ -76,7 +80,7 @@ export function registerPendingAskResume(
 				surface?.cancel();
 				return;
 			}
-			reopenPendingAsk(pi, ctx, pending, remoteAsk, signal, surface)
+			reopenPendingAsk(pi, ctx, pending, remoteAsk, signal, surface, inbox)
 				.catch((error: unknown) => {
 					if (!signal.aborted) {
 						ctx.ui.notify(
@@ -101,21 +105,35 @@ async function reopenPendingAsk(
 	pendingAsk: PendingAskToolCall,
 	remoteAsk: RemoteAskRuntime,
 	signal: AbortSignal,
-	surface?: AskSurfaceReservation
+	surface?: AskSurfaceReservation,
+	inbox?: InboxMirror
 ): Promise<void> {
 	ctx.ui.notify(
 		`Reopening unanswered ask_user form: ${pendingAsk.params.questions.length} question(s).`,
 		"info"
 	);
-	const result = await runAskFlow(ctx, pendingAsk.params, {
-		remote: {
-			runtime: remoteAsk,
-			source: "ask:resume",
-			toolCallId: pendingAsk.toolCallId,
-		},
-		herdrEvents: pi.events,
+	const prepared = await prepareAsk(pendingAsk.params, () => false);
+	if (!prepared.ok) {
+		throw new Error("Recovered question is invalid.");
+	}
+	const result = await runInboxForeground({
+		inbox,
+		events: pi.events,
+		remote: remoteAsk,
+		state: prepared.state,
+		toolCallId: pendingAsk.toolCallId,
 		signal,
-		surface,
+		run: (formSignal) =>
+			runAskFlow(ctx, prepared.params, {
+				remote: {
+					runtime: remoteAsk,
+					source: "ask:resume",
+					toolCallId: pendingAsk.toolCallId,
+				},
+				herdrEvents: pi.events,
+				signal: formSignal,
+				surface,
+			}),
 	});
 	if (signal.aborted) {
 		return;

@@ -37,6 +37,10 @@ The codebase is split so the implementation reads through file boundaries and na
 - `src/resume-pending-ask.ts` — coordinates background and foreground recovery after resource discovery, cancels abandoned foreground generations, and delivers recovered answers
 - `src/notifications.ts` — best-effort ask notification payload rendering and channel execution
 - `src/remote-ask.ts` — package-prefixed local event contract, active-flow registry, and explicit remote submission validation
+- `src/inbox-mirror.ts` — asynchronous local Inbox card lifecycle, polling and form submit routing; the existing form runtime owns the winner
+- `src/inbox-client.ts` — local Inbox activation gate and CLI transport, without registering an agent tool
+- `src/inbox-registry.ts` — durable send intents, process identity and dead-owner sweeps
+- `src/inbox-mapping.ts`, `src/inbox-reply.ts`, `src/inbox-response.ts` — question block mapping, best-effort reply comment extraction, structured answer and image conversion
 - `src/extension-ask.ts` — `pi-agent-ask:enqueue` handshake that lets another extension queue a background form with an owner, and the `pi-agent-ask:answered` event the queue emits before delivering any background answer
 - `src/external-ui.ts` — per-call external UI negotiation and foreground wait, using the same input lock, remote validation, and result serialization
 - `src/gui-queue.ts` — the presenter interface through which the background queue shows its forms in the GUI (present, put aside, withdraw), so `background-ask.ts` never depends on the socket bridge
@@ -91,6 +95,7 @@ The codebase is split so the implementation reads through file boundaries and na
 
 - `tests/program-status.test.ts` — optional OSC transport, shared wait ownership, lifecycle reassertion, and stale-write cleanup
 - `tests/integration/herdr-core-status.test.ts` — real Pi inside a Herdr core PTY; opt in with `ASK_HERDR_CORE_TEST=1 node --test tests/integration/herdr-core-status.test.ts` on a host with `hc` and Pi's status API. `ASK_HERDR_TEST_EXTENSION` can select an installed package entrypoint instead of the source checkout. The fixture owns and removes its terminals.
+- `tests/integration/inbox-*.test.ts` — real Pi with a private Plannotator Inbox; opt in with `ASK_INBOX_TEST=1 pnpm test:integration`. The sleep/wake case also requires `hc`. When opted in, missing executables fail the tests rather than silently skipping them.
 - `tests/state.test.ts` — state transitions and serialization
 - `tests/input.test.ts` — editing/navigation key behavior
 - `tests/result.test.ts` — summaries and transcript output

@@ -156,7 +156,19 @@ Normal tool results, background messages, direct waits, recovered answer deliver
 
 Submitted image data is stored in the session journal and survives reload and resume. History exports embed image data URIs in the Markdown file, with the owning answer/note identified; viewers without data-URI support still keep the bytes in that file.
 
-Only clipboard input in the TUI is supported. Linux uses a native clipboard or `wl-paste`/`xclip`; WSL can fall back to Windows clipboard access through PowerShell. This adds no file picker, path input, graphical preview, or remote-client image-upload protocol.
+The TUI accepts images through clipboard input. Linux uses a native clipboard or `wl-paste`/`xclip`; WSL can fall back to Windows clipboard access through PowerShell. It has no file picker, path input or graphical preview. The Inbox accepts images pasted into its reply, as described below.
+
+## Plannotator Inbox
+
+When the local `plannotator` executable is available and the person has turned the Inbox on, interactive foreground and queued forms also appear there, one thread per form. No agent tool is added and the terminal form remains available. A submission in either view wins once; cancellation, withdrawal or completion archives the thread. Send in the Inbox submits the form, including unanswered questions. Closed processes' cards are swept by live instances, including after an unclean exit; a reload of a live process retains its cards and Inbox drafts. Recovered requests are mirrored again. Errors are logged without blocking the terminal form. Worktrees file cards under their main checkout; non-repositories use their working folder.
+
+The mirror currently requires Linux process identity from `/proc`, including on WSL. Where process liveness cannot be verified, it stays off and writes a debug line to the Inbox log: this avoids leaving cards answerable after their agent has gone. The terminal form remains available.
+
+The card carries the form title, the asking tab or session name, options, descriptions, recommendations and context; long context is attached. Duplicate choice labels receive an ordinal suffix so a pick maps to one value. A pasted reply image is attached as a question-note image to the first question not skipped. If every question is skipped, its path is kept in the review comment instead.
+
+Before posting, the mirror rejects question text it cannot represent safely in the Inbox's Markdown grammar. It checks the parsed questions and choices after posting and archives a mismatch immediately. In either case the terminal form remains available and the reason is logged; it never maps an ambiguous choice to a value.
+
+Inbox 0.29.27 does not expose a structured field for the person's own reply words through its agent interface. The review comment is recovered from the composed reply body on a best-effort basis; unfamiliar formats are returned whole rather than discarded. Picks, Other, notes and skips are read from structured question answers, not from that prose.
 
 ## Background-only mode
 
