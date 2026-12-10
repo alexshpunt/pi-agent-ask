@@ -95,6 +95,7 @@ The codebase is split so the implementation reads through file boundaries and na
 
 - `tests/program-status.test.ts` — optional OSC transport, shared wait ownership, lifecycle reassertion, and stale-write cleanup
 - `tests/integration/herdr-core-status.test.ts` — real Pi inside a Herdr core PTY; opt in with `ASK_HERDR_CORE_TEST=1 node --test tests/integration/herdr-core-status.test.ts` on a host with `hc` and Pi's status API. `ASK_HERDR_TEST_EXTENSION` can select an installed package entrypoint instead of the source checkout. The fixture owns and removes its terminals.
+- `tests/integration/inbox-*.test.ts` — real Pi with a private Plannotator Inbox; opt in with `ASK_INBOX_TEST=1 pnpm test:integration`. The sleep/wake case also requires `hc`. When opted in, missing executables fail the tests rather than silently skipping them.
 - `tests/state.test.ts` — state transitions and serialization
 - `tests/input.test.ts` — editing/navigation key behavior
 - `tests/result.test.ts` — summaries and transcript output
