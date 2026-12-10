@@ -1,3 +1,9 @@
+# Unreleased
+
+- Mirror `ask_user` questions, blocking and background, into the local Plannotator Inbox when it is turned on; the first answer, from the Inbox or the terminal, wins and closes the other.
+- Keep cards and drafts across reload, recover pending questions after restart, and withdraw cards for closed or sleeping agents.
+- The mirror currently requires Linux process identity, including on WSL; it stays off when it cannot verify process liveness.
+
 # [2.2.2](https://github.com/alexshpunt/pi-agent-ask/compare/v2.2.1...v2.2.2) (2026-12-04)
 
 - Select and copy text in a background question without moving focus out of the message editor. A normal click still focuses the question.

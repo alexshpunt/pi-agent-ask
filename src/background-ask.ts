@@ -36,6 +36,7 @@ import {
 import type { GuiQueuePresenter } from "./gui-queue.ts";
 import { beginUserWait } from "./herdr-wait-state.ts";
 import { imageContent } from "./images.ts";
+import type { InboxMirror } from "./inbox-mirror.ts";
 import {
 	applyRemoteAskResponse,
 	type RemoteAskFlowHandle,
@@ -70,6 +71,7 @@ export class BackgroundAskRuntime {
 	private activeRequestId?: string;
 	private readonly draftSignatures = new Map<string, string>();
 	private readonly remoteAsk?: RemoteAskRuntime;
+	private inbox?: InboxMirror;
 	private requests: QueuedRequest[] = [];
 	private readonly surfaces = new Map<string, AskSurfaceReservation>();
 	private readonly routed = new Set<string>();
@@ -90,6 +92,72 @@ export class BackgroundAskRuntime {
 	constructor(pi: ExtensionAPI, remoteAsk?: RemoteAskRuntime) {
 		this.pi = pi;
 		this.remoteAsk = remoteAsk;
+	}
+
+	attachInbox(inbox: InboxMirror): void {
+		this.inbox = inbox;
+		for (const request of this.requests) {
+			this.mirrorRequest(request);
+		}
+	}
+
+	private mirrorRequest(request: QueuedRequest): void {
+		if (request.completion || !this.inbox) {
+			return;
+		}
+		const validation = validateParams(request.params, {
+			presentSingleAsMulti: request.presentSingleAsMulti,
+		});
+		if (!validation.ok) {
+			return;
+		}
+		this.inbox.open({
+			id: `queue:${request.requestId}`,
+			title: validation.state.title,
+			questions: validation.state.questions,
+			background: true,
+			submit: (response) => this.submitInbox(request, response),
+		});
+	}
+
+	private submitInbox(
+		request: QueuedRequest,
+		response: RemoteAskResponse
+	): boolean {
+		if (request.completion) {
+			return false;
+		}
+		const gui = this.guiForms.get(request.requestId);
+		if (gui) {
+			return this.remoteAsk?.submit(gui.flow.flowId, response).ok ?? false;
+		}
+		if (this.activeRequestId === request.requestId) {
+			return (
+				this.remoteAsk?.submit(
+					`tool:${request.toolCallId ?? request.requestId}`,
+					response
+				).ok ?? false
+			);
+		}
+		const validation = validateParams(request.params, {
+			presentSingleAsMulti: request.presentSingleAsMulti,
+		});
+		if (!validation.ok) {
+			return false;
+		}
+		const applied = applyRemoteAskResponse(validation.state, response);
+		if (!applied.ok) {
+			return false;
+		}
+		this.surfaces.get(request.requestId)?.cancel();
+		this.complete(request, {
+			requestId: request.requestId,
+			result: toAskResult(applied.state),
+			...(request.parentToolCallId
+				? { parentToolCallId: request.parentToolCallId }
+				: {}),
+		});
+		return true;
 	}
 
 	activeToolCallIds(): Set<string> {
@@ -306,7 +374,7 @@ export class BackgroundAskRuntime {
 				params,
 				presentSingleAsMulti,
 			});
-			this.requests.push({
+			const request: QueuedRequest = {
 				startedAt: Date.now(),
 				requestId,
 				toolCallId,
@@ -316,11 +384,13 @@ export class BackgroundAskRuntime {
 				params,
 				presentSingleAsMulti,
 				delivered: false,
-			});
+			};
+			this.requests.push(request);
 			if (!this.hidden && ctx.mode === "tui") {
 				this.surfaces.set(requestId, reserveAskSurface());
 			}
 			this.waiter?.requestIds.add(requestId);
+			this.mirrorRequest(request);
 		}
 		this.updateStatus();
 		this.syncGui();
@@ -522,6 +592,17 @@ export class BackgroundAskRuntime {
 		this.generation = new AbortController();
 		this.context = ctx;
 		this.requests = restoreQueuedRequests(ctx.sessionManager.getBranch());
+		this.inbox?.reconcile(
+			"queue:",
+			new Set(
+				this.requests
+					.filter((request) => !request.completion)
+					.map((request) => `queue:${request.requestId}`)
+			)
+		);
+		for (const request of this.requests) {
+			this.mirrorRequest(request);
+		}
 		this.hidden = restoreQueueHidden(ctx.sessionManager.getBranch());
 		this.routed.clear();
 		if (ctx.mode !== "tui") {
@@ -820,6 +901,10 @@ export class BackgroundAskRuntime {
 
 	/** Journal the outcome, let its owner decide on quiet delivery, then route it. */
 	private complete(request: QueuedRequest, answered: QueuedAnswer): void {
+		if (request.completion) {
+			return;
+		}
+		this.inbox?.close(`queue:${request.requestId}`);
 		appendAskHistoryCompletion(this.pi, answered);
 		const completion = this.emitAnswered(request, answered)
 			? { ...answered, quiet: true }
@@ -829,8 +914,10 @@ export class BackgroundAskRuntime {
 			...completion,
 			display: true,
 		});
-		this.activeRequestId = undefined;
-		this.panel = undefined;
+		if (this.activeRequestId === request.requestId) {
+			this.activeRequestId = undefined;
+			this.panel = undefined;
+		}
 		this.surfaces.delete(request.requestId);
 		request.completion = completion;
 		request.draft = undefined;

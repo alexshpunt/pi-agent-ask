@@ -37,6 +37,10 @@ The codebase is split so the implementation reads through file boundaries and na
 - `src/resume-pending-ask.ts` — coordinates background and foreground recovery after resource discovery, cancels abandoned foreground generations, and delivers recovered answers
 - `src/notifications.ts` — best-effort ask notification payload rendering and channel execution
 - `src/remote-ask.ts` — package-prefixed local event contract, active-flow registry, and explicit remote submission validation
+- `src/inbox-mirror.ts` — asynchronous local Inbox card lifecycle, polling and form submit routing; the existing form runtime owns the winner
+- `src/inbox-client.ts` — local Inbox activation gate and CLI transport, without registering an agent tool
+- `src/inbox-registry.ts` — durable send intents, process identity and dead-owner sweeps
+- `src/inbox-mapping.ts`, `src/inbox-reply.ts`, `src/inbox-response.ts` — question block mapping, best-effort reply comment extraction, structured answer and image conversion
 - `src/extension-ask.ts` — `pi-agent-ask:enqueue` handshake that lets another extension queue a background form with an owner, and the `pi-agent-ask:answered` event the queue emits before delivering any background answer
 - `src/external-ui.ts` — per-call external UI negotiation and foreground wait, using the same input lock, remote validation, and result serialization
 - `src/gui-queue.ts` — the presenter interface through which the background queue shows its forms in the GUI (present, put aside, withdraw), so `background-ask.ts` never depends on the socket bridge

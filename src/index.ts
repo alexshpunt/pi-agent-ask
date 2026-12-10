@@ -9,8 +9,15 @@ import { createBackgroundAskRuntime } from "./background-ask.ts";
 import { getAskConfigStore, resetAskConfigStore } from "./config/store.ts";
 import { registerExtensionAsk } from "./extension-ask.ts";
 import { startAskGuiBridge } from "./gui-bridge.ts";
+import { InboxMirror } from "./inbox-mirror.ts";
 import { registerQuestionStatus } from "./program-status.ts";
-import { createRemoteAskRuntime } from "./remote-ask.ts";
+import {
+	createRemoteAskRuntime,
+	PI_ASK_COMPLETED_EVENT,
+	PI_ASK_STARTED_EVENT,
+	PI_ASK_WITHDRAWN_EVENT,
+	type RemoteAskStartedEvent,
+} from "./remote-ask.ts";
 import { registerPendingAskResume } from "./resume-pending-ask.ts";
 import { registerWaitForAnswersTool } from "./wait-for-answers-tool.ts";
 
@@ -24,6 +31,8 @@ export default function askExtension(pi: ExtensionAPI) {
 	// Active only when the GUI v2 broker passed its private endpoint; otherwise nothing changes.
 	const guiBridge = startAskGuiBridge(pi);
 	const backgroundAsk = createBackgroundAskRuntime(pi, remoteAsk);
+	const inbox = new InboxMirror();
+	registerInboxMirror(pi, backgroundAsk, remoteAsk, inbox);
 	if (guiBridge) {
 		// The same queue, journal, waits and delivery as in the TUI; the GUI only shows the forms (LPT-2300).
 		backgroundAsk.attachGui(guiBridge);
@@ -72,7 +81,13 @@ export default function askExtension(pi: ExtensionAPI) {
 		}
 	});
 	const registerQuestionTools = () => {
-		registerAskTool(pi, remoteAsk, backgroundAsk, () => mode.backgroundOnly);
+		registerAskTool(
+			pi,
+			remoteAsk,
+			backgroundAsk,
+			() => mode.backgroundOnly,
+			inbox
+		);
 		registerWaitForAnswersTool(pi, backgroundAsk, () => mode.backgroundOnly);
 	};
 	registerQuestionTools();
@@ -86,5 +101,62 @@ export default function askExtension(pi: ExtensionAPI) {
 	pi.on("session_shutdown", () => mode.endSession());
 	registerAskModeCommand(pi, mode);
 	registerAskSettingsCommand(pi);
-	registerPendingAskResume(pi, remoteAsk, backgroundAsk);
+	registerPendingAskResume(pi, remoteAsk, backgroundAsk, inbox);
+}
+
+function registerInboxMirror(
+	pi: ExtensionAPI,
+	backgroundAsk: ReturnType<typeof createBackgroundAskRuntime>,
+	remoteAsk: ReturnType<typeof createRemoteAskRuntime>,
+	inbox: InboxMirror
+): void {
+	backgroundAsk.attachInbox(inbox);
+	pi.on("session_start", (_event, ctx) => inbox.start(ctx));
+	const removeInboxStarted = pi.events.on(PI_ASK_STARTED_EVENT, (value) => {
+		if (!value || typeof value !== "object") {
+			return;
+		}
+		const event = value as RemoteAskStartedEvent;
+		if (
+			event.version !== 1 ||
+			!event.flowId ||
+			!Array.isArray(event.questions) ||
+			(event.toolCallId &&
+				backgroundAsk.activeToolCallIds().has(event.toolCallId))
+		) {
+			return;
+		}
+		inbox.open({
+			id: `foreground:${event.flowId}`,
+			title: event.title,
+			questions: event.questions,
+			background: false,
+			submit: (response) => remoteAsk.submit(event.flowId, response).ok,
+		});
+	});
+	const onInboxClosed = (value: unknown) => {
+		if (
+			!value ||
+			typeof value !== "object" ||
+			!("flowId" in value) ||
+			typeof value.flowId !== "string"
+		) {
+			return;
+		}
+		inbox.close(`foreground:${value.flowId}`);
+	};
+	const removeInboxCompleted = pi.events.on(
+		PI_ASK_COMPLETED_EVENT,
+		onInboxClosed
+	);
+	const removeInboxWithdrawn = pi.events.on(
+		PI_ASK_WITHDRAWN_EVENT,
+		onInboxClosed
+	);
+	pi.on("session_shutdown", async (event) => {
+		removeInboxStarted();
+		removeInboxCompleted();
+		removeInboxWithdrawn();
+		await inbox.shutdown(event.reason === "reload");
+	});
 }
