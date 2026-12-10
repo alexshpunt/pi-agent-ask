@@ -226,9 +226,11 @@ For `agent:pending-work` snapshots, active foreground forms and unfinished backg
 
 ## Session question history
 
+When pi-compact trims a session, Ask synchronously checkpoints active-branch recovery state, including open forms and their latest drafts, undelivered outcomes, visibility and dismissals. Recovery uses the checkpoint followed by later records. History tools also reconstruct the active branch from the adjacent `<session>.archive.jsonl`; if no archive exists, reads use the live branch; other archive read or integrity errors are reported rather than silently returning incomplete history.
+
 Every valid `ask_user` tool call gets an extension-generated UUID `requestId`. Foreground results include it in `details`, `structuredContent`, and agent-facing text. Background receipts and completion wrappers use the same key. An individual question is addressed by `{ requestId, questionId }`, where `questionId` is its existing `id`. Repeated question IDs or Pi tool-call IDs do not overwrite requests.
 
-Normalized questions and loaded contexts are saved before waiting for input. Outcomes are saved before answer delivery, even for nested calls that do not have a separate tool-result entry. The journal is stored only in the session file, outside normal model context. It survives compaction, reload, and resume without relying on summaries. Reads follow `getBranch()` including its ancestors; sibling branches and other sessions are not available.
+Normalized questions and loaded contexts are saved before waiting for input. Outcomes are saved before answer delivery, even for nested calls that do not have a separate tool-result entry. The journal is stored outside normal model context in the session file and, after trimming, its adjacent archive. It survives compaction, reload, and resume without relying on summaries. Reads follow the active branch and its ancestors; sibling branches and other sessions are not available.
 
 The three history tools are disabled by default. Enable them with the global `behaviour.historyTools` setting and reload Pi. Recording does not depend on this setting. When enabled, the tools have empty native TUI call/result rows, including errors and resumed history. This does not hide data from the session file or prevent the agent from quoting it.
 

@@ -3,6 +3,7 @@ import type {
 	ExtensionContext,
 	SessionStartEvent,
 } from "@earendil-works/pi-coding-agent";
+import { expandAskCheckpoint } from "./ask-checkpoint.ts";
 import {
 	appendAskHistoryCompletion,
 	findPendingHistoryRequest,
@@ -60,7 +61,7 @@ export function registerPendingAskResume(
 			return;
 		}
 		const surfaces = reserveRecoverySurfaces(
-			ctx.sessionManager.getBranch(),
+			expandAskCheckpoint(ctx.sessionManager.getBranch()),
 			pending
 		);
 		foreground = surfaces.foreground;
@@ -140,7 +141,7 @@ async function reopenPendingAsk(
 	}
 
 	const requestId = findPendingHistoryRequest(
-		ctx.sessionManager.getBranch(),
+		expandAskCheckpoint(ctx.sessionManager.getBranch()),
 		pendingAsk.toolCallId
 	);
 	if (requestId) {

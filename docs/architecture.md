@@ -28,6 +28,7 @@ The codebase is split so the implementation reads through file boundaries and na
 - `src/ask-mode.ts` / `src/ask-mode-command.ts` — trusted mode resolution and confirmed mode changes; re-registers the question tool schema and wait-tool exposure without replacing the queue
 - `src/blocked-status.ts` — shared status ownership for the unresolved background queue and foreground surfaces
 - `src/ask-tool.ts` — tool registration, non-interactive fallback, transcript rendering, ask payload capture
+- `src/ask-checkpoint.ts` — synchronous compaction checkpoint and branch-local recovery replay; history remains in the session archive
 - `src/ask-history.ts` / `src/ask-history-schema.ts` — journal entries, generated identities, per-question outcomes, and active-branch reads
 - `src/ask-history-tools.ts` — silent list/search, read, and export tools
 - `src/ask-history-export.ts` — literal Markdown snapshots and exclusive file creation

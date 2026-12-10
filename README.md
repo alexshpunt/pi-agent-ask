@@ -82,7 +82,7 @@ Questions and answers are recorded automatically. To let the agent look them up 
 - `read_ask_history` reads the question, choices, answer, and notes.
 - `export_ask_history` exports all or selected records.
 
-The journal survives **compaction, reload, and resume**. It follows the current session branch, not every conversation you've ever had. Unfinished forms can recover too.
+The journal survives **compaction, reload, and resume**. When pi-compact trims a session, keep its adjacent `.archive.jsonl` file with the session to retain full history. It follows the current session branch, not every conversation you've ever had. Unfinished forms can recover too.
 
 ## The boring bits
 

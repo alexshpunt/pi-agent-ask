@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { registerAskCheckpoint } from "./ask-checkpoint.ts";
 import { registerAskHistoryTools } from "./ask-history-tools.ts";
 import { AskModeController } from "./ask-mode.ts";
 import { registerAskModeCommand } from "./ask-mode-command.ts";
@@ -23,6 +24,7 @@ import { registerWaitForAnswersTool } from "./wait-for-answers-tool.ts";
 
 export default function askExtension(pi: ExtensionAPI) {
 	resetAskConfigStore();
+	registerAskCheckpoint(pi);
 	registerQuestionStatus(pi);
 	const remoteAsk = createRemoteAskRuntime(pi.events);
 	pi.on("session_shutdown", () => {

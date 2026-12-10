@@ -196,6 +196,32 @@ function harness() {
 	};
 }
 
+test("a delivered request ID stays reserved after its compacted queue record is removed", () => {
+	const h = harness();
+	try {
+		h.branch.push({
+			type: "custom",
+			id: "checkpoint",
+			parentId: null,
+			timestamp: "2026-01-01T00:00:00.000Z",
+			customType: "pi-compact:checkpoint",
+			data: {
+				version: 1,
+				owner: "pi-agent-ask",
+				state: { entries: [], order: [], delivered: ["delivered"] },
+			},
+		});
+		h.runtime.restore(h.ctx as never);
+		h.runtime.enqueue("delivered", params, h.ctx as never, false);
+		assert.equal(h.runtime.pendingCount(), 0);
+		assert.equal(
+			h.branch.some((item) => item.customType === "ask:queued"),
+			false
+		);
+	} finally {
+		h.runtime.dispose();
+	}
+});
 test("pending snapshot follows queued forms and removes them on completion", async () => {
 	const h = harness();
 	try {
