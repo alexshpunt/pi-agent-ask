@@ -74,6 +74,8 @@ export class BackgroundAskRuntime {
 	private readonly remoteAsk?: RemoteAskRuntime;
 	private inbox?: InboxMirror;
 	private requests: QueuedRequest[] = [];
+	/** Delivered IDs remain reserved even when their full queue records are compacted. */
+	private deliveredRequestIds = new Set<string>();
 	private readonly surfaces = new Map<string, AskSurfaceReservation>();
 	private readonly routed = new Set<string>();
 	private readonly executionOwners = new Map<string, string | undefined>();
@@ -364,7 +366,12 @@ export class BackgroundAskRuntime {
 		const parentToolCallId = toolCallId
 			? this.executionOwners.get(toolCallId)
 			: undefined;
-		if (!this.requests.some((request) => request.requestId === requestId)) {
+		if (
+			!(
+				this.deliveredRequestIds.has(requestId) ||
+				this.requests.some((request) => request.requestId === requestId)
+			)
+		) {
 			this.pi.appendEntry(ASK_QUEUED_ENTRY, {
 				version: 1,
 				requestId,
@@ -409,6 +416,7 @@ export class BackgroundAskRuntime {
 		const delivered = getDeliveredRequestIds(
 			expandAskCheckpoint(ctx.sessionManager.getBranch())
 		);
+		this.deliveredRequestIds = delivered;
 		for (const request of this.requests) {
 			request.delivered = delivered.has(request.requestId);
 			if (request.delivered) {
@@ -594,9 +602,9 @@ export class BackgroundAskRuntime {
 		this.dispose();
 		this.generation = new AbortController();
 		this.context = ctx;
-		this.requests = restoreQueuedRequests(
-			expandAskCheckpoint(ctx.sessionManager.getBranch())
-		);
+		const branch = expandAskCheckpoint(ctx.sessionManager.getBranch());
+		this.requests = restoreQueuedRequests(branch);
+		this.deliveredRequestIds = getDeliveredRequestIds(branch);
 		this.inbox?.reconcile(
 			"queue:",
 			new Set(

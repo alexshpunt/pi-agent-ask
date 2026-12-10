@@ -4,9 +4,13 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-import { HistoryCompletionSchema } from "./ask-history-schema.ts";
+import {
+	HistoryCompletionSchema,
+	HistoryRequestSchema,
+} from "./ask-history-schema.ts";
 import {
 	getDeliveredRequestIds,
+	type QueuedRequest,
 	restoreQueuedRequests,
 } from "./background-ask-state.ts";
 
@@ -24,6 +28,7 @@ const TYPES = [
 	"ask:history-completed",
 ];
 const owned = new Set(TYPES);
+const QueueUiSchema = Type.Object({ hidden: Type.Boolean() });
 const EntrySchema = Type.Object({
 	type: Type.Literal("custom"),
 	id: Type.String(),
@@ -141,39 +146,180 @@ function findLatestDrafts(
 	return latest;
 }
 
-function selectRecoveryEntries(
-	replay: readonly SessionEntry[]
+type CustomEntry = Extract<SessionEntry, { type: "custom" }>;
+
+function resolvedCall(entry: SessionEntry): string | undefined {
+	if (entry.type === "message" && entry.message.role === "toolResult") {
+		return entry.message.toolCallId;
+	}
+	if (
+		entry.type !== "custom" ||
+		!entry.data ||
+		typeof entry.data !== "object"
+	) {
+		return;
+	}
+	const data = entry.data as { requestId?: unknown; toolCallId?: unknown };
+	if (
+		entry.customType === "ask:pending-dismissed" &&
+		typeof data.toolCallId === "string"
+	) {
+		return data.toolCallId;
+	}
+	if (entry.customType === "ask:queued" && typeof data.requestId === "string") {
+		return typeof data.toolCallId === "string"
+			? data.toolCallId
+			: data.requestId;
+	}
+	return;
+}
+
+function assistantCalls(entry: SessionEntry): string[] {
+	if (
+		entry.type !== "message" ||
+		entry.message.role !== "assistant" ||
+		entry.message.stopReason !== "toolUse"
+	) {
+		return [];
+	}
+	return entry.message.content.flatMap((part) =>
+		part.type === "toolCall" && part.name === "ask_user" ? [part.id] : []
+	);
+}
+
+function unresolvedCalls(replay: readonly SessionEntry[]): Set<string> {
+	const resolved = new Set(replay.map(resolvedCall));
+	return new Set(
+		replay.flatMap(assistantCalls).filter((id) => !resolved.has(id))
+	);
+}
+
+interface Selection {
+	completedHistory: Set<string>;
+	keptQueue: Set<string>;
+	latestDrafts: Map<string, SessionEntry>;
+	latestUi?: SessionEntry;
+	requests: Map<string, QueuedRequest>;
+	unresolved: ReadonlySet<string>;
+}
+
+function selectQueueEntry(
+	entry: CustomEntry,
+	request: QueuedRequest | undefined,
+	state: Selection
 ): SessionEntry[] {
-	const latest = findLatestDrafts(replay);
-	const completed = new Set<string>();
+	if (
+		!request ||
+		state.keptQueue.has(request.requestId) ||
+		!restoreQueuedRequests([entry]).length
+	) {
+		return [];
+	}
+	state.keptQueue.add(request.requestId);
+	if (request.completion && request.delivered) {
+		return [
+			{
+				...entry,
+				customType: "ask:pending-dismissed",
+				data: { toolCallId: request.toolCallId ?? request.requestId },
+			},
+		];
+	}
+	return [entry];
+}
+
+function keepEntry(
+	entry: CustomEntry,
+	requestId: string,
+	request: QueuedRequest | undefined,
+	state: Selection
+): boolean {
+	const data = entry.data as { sourceEntryId?: unknown } | undefined;
+	switch (entry.customType) {
+		case "ask:queue-completed":
+			return Boolean(
+				request?.completion &&
+					!request.delivered &&
+					JSON.stringify(entry.data) === JSON.stringify(request.completion)
+			);
+		case "ask:queue-draft":
+		case "ask:queue-gui-draft":
+			return (
+				state.latestDrafts.get(`${entry.customType}:${requestId}`) === entry
+			);
+		case "ask:queue-ui":
+			return entry === state.latestUi;
+		case "ask:pending-dismissed":
+			return true;
+		case "ask:payload":
+			return (
+				typeof data?.sourceEntryId === "string" &&
+				state.unresolved.has(data.sourceEntryId)
+			);
+		case "ask:history-request":
+			return (
+				Value.Check(HistoryRequestSchema, entry.data) &&
+				!state.completedHistory.has(requestId) &&
+				Boolean(
+					(request && !request.completion) ||
+						state.unresolved.has(entry.data.toolCallId)
+				)
+			);
+		default:
+			return false;
+	}
+}
+
+function selectRecoveryEntries(
+	replay: readonly SessionEntry[],
+	unresolved: ReadonlySet<string>
+): SessionEntry[] {
+	const completedHistory = new Set<string>();
+	let latestUi: SessionEntry | undefined;
 	for (const entry of replay) {
+		if (entry.type !== "custom") {
+			continue;
+		}
 		if (
-			entry.type === "custom" &&
 			entry.customType === "ask:history-completed" &&
 			Value.Check(HistoryCompletionSchema, entry.data)
 		) {
-			completed.add(entry.data.requestId);
+			completedHistory.add(entry.data.requestId);
+		}
+		if (
+			entry.customType === "ask:queue-ui" &&
+			Value.Check(QueueUiSchema, entry.data)
+		) {
+			latestUi = entry;
 		}
 	}
-	return replay.filter((entry) => {
-		if (entry.type !== "custom" || !owned.has(entry.customType)) {
-			return false;
-		}
-		const data = entry.data as { requestId?: unknown } | undefined;
-		const requestId = typeof data?.requestId === "string" ? data.requestId : "";
-		if (
-			entry.customType === "ask:queue-draft" ||
-			entry.customType === "ask:queue-gui-draft"
-		) {
-			return latest.get(`${entry.customType}:${requestId}`) === entry;
-		}
-		if (entry.customType === "ask:history-completed") {
-			return false;
-		}
-		return (
-			entry.customType !== "ask:history-request" || !completed.has(requestId)
-		);
-	});
+	const state: Selection = {
+		completedHistory,
+		keptQueue: new Set(),
+		latestDrafts: findLatestDrafts(replay),
+		latestUi,
+		requests: new Map(
+			restoreQueuedRequests(replay).map((request) => [
+				request.requestId,
+				request,
+			])
+		),
+		unresolved,
+	};
+	return replay.flatMap((entry) => selectEntry(entry, state));
+}
+
+function selectEntry(entry: SessionEntry, state: Selection): SessionEntry[] {
+	if (entry.type !== "custom" || !owned.has(entry.customType)) {
+		return [];
+	}
+	const data = entry.data as { requestId?: unknown } | undefined;
+	const requestId = typeof data?.requestId === "string" ? data.requestId : "";
+	const request = state.requests.get(requestId);
+	if (entry.customType === "ask:queued") {
+		return selectQueueEntry(entry, request, state);
+	}
+	return keepEntry(entry, requestId, request, state) ? [entry] : [];
 }
 
 /** Commit a fully constructed checkpoint synchronously before pi-compact takes its snapshot. */
@@ -193,10 +339,23 @@ export function registerAskCheckpoint(pi: ExtensionAPI): void {
 			(entry) => entry.type === "custom" && owned.has(entry.customType)
 		);
 		const replay = expandAskCheckpoint(branch);
-		const entries = selectRecoveryEntries(replay);
+		const unresolved = unresolvedCalls(replay);
+		const entries = selectRecoveryEntries(replay, unresolved);
+		const retainedIds = new Set(entries.map((entry) => entry.id));
+		const order = replay
+			.filter(
+				(entry) =>
+					retainedIds.has(entry.id) ||
+					(entry.type === "message" &&
+						entry.message.role === "assistant" &&
+						entry.message.content.some(
+							(part) => part.type === "toolCall" && unresolved.has(part.id)
+						))
+			)
+			.map((entry) => entry.id);
 		const state = {
 			entries,
-			order: replay.map((entry) => entry.id),
+			order,
 			delivered: [...getDeliveredRequestIds(replay)],
 		};
 		JSON.stringify(state);
