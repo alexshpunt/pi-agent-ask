@@ -2,7 +2,15 @@
 
 `pi-agent-ask` exposes local `pi.events` events for trusted extensions in the same Pi process. It does not expose a network API or automate terminal keystrokes.
 
-All integration channels use the `pi-agent-ask` prefix. Old `@eko24ive/pi-ask:*` listeners must be updated; there are no aliases.
+Ask-specific integration channels use the `pi-agent-ask` prefix; the shared agent metadata events below are an exception. Old `@eko24ive/pi-ask:*` listeners must be updated; there are no aliases.
+
+## Open forms metadata
+
+`agent:open-forms` publishes a full snapshot `{ version: 1, forms: [...] }` on logical changes, including an empty array after the last form closes. Send `agent:open-forms:request` with `{ version: 1 }` to request the current snapshot. Synchronous changes are coalesced; requests receive an immediate snapshot. Each form contains `flowId`, `title`, `questions` (count), `background` and `createdAt` (UTC ISO 8601). Forms are ordered by creation time, then flow ID. Queued forms are included even when hidden or not yet presented; a presenter for a queued form is not a second form. Existing queue recovery restores queued forms; foreground recovery follows the existing TUI resume rules.
+
+The title is the explicit title, or the first prompt if blank, or `Question`. Whitespace and control characters are collapsed to spaces, and the result is limited to 120 Unicode code points. Titles can therefore disclose part of a prompt to local event consumers and Herdr metadata readers. The snapshot contains no options, context, answers or drafts. This event describes forms; it does not guarantee a queued form has an active remote submit surface. Submission uses the existing channels. Herdr label publication is owned by pi-agent-ide, not this extension.
+
+**Known limitation:** queued forms identify their remote flow as `tool:${toolCallId ?? requestId}`. If an extension enqueues several forms under the same tool call, those forms share a flow ID: the remote runtime can overwrite a flow, and this snapshot contains only one row for that ID until all matching queued forms close. Consumers cannot distinguish or independently target those forms by this metadata.
 
 ## External UI negotiation
 

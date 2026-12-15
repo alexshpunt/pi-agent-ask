@@ -66,6 +66,7 @@ export class BackgroundAskRuntime {
 	// Pi emits turn_start before persisting the custom message that wakes an idle agent.
 	private readonly pendingIdleDelivery = new Set<string>();
 	private readonly pi: ExtensionAPI;
+	private readonly onChange: () => void;
 	private pumping = false;
 	private hidden = false;
 	private panel?: PersistentAskHandle;
@@ -92,9 +93,20 @@ export class BackgroundAskRuntime {
 	private endQueueStatus?: () => void;
 	private stopWaitingForEditor?: () => void;
 
-	constructor(pi: ExtensionAPI, remoteAsk?: RemoteAskRuntime) {
+	constructor(
+		pi: ExtensionAPI,
+		remoteAsk?: RemoteAskRuntime,
+		onChange: () => void = () => {
+			/* No observer. */
+		}
+	) {
 		this.pi = pi;
 		this.remoteAsk = remoteAsk;
+		this.onChange = onChange;
+	}
+
+	queuedRequests(): readonly QueuedRequest[] {
+		return this.requests;
 	}
 
 	attachInbox(inbox: InboxMirror): void {
@@ -394,6 +406,7 @@ export class BackgroundAskRuntime {
 				delivered: false,
 			};
 			this.requests.push(request);
+			this.onChange();
 			if (!this.hidden && ctx.mode === "tui") {
 				this.surfaces.set(requestId, reserveAskSurface());
 			}
@@ -604,6 +617,7 @@ export class BackgroundAskRuntime {
 		this.context = ctx;
 		const branch = expandAskCheckpoint(ctx.sessionManager.getBranch());
 		this.requests = restoreQueuedRequests(branch);
+		this.onChange();
 		this.deliveredRequestIds = getDeliveredRequestIds(branch);
 		this.inbox?.reconcile(
 			"queue:",
@@ -935,6 +949,7 @@ export class BackgroundAskRuntime {
 		}
 		this.surfaces.delete(request.requestId);
 		request.completion = completion;
+		this.onChange();
 		request.draft = undefined;
 		request.guiDraft = undefined;
 		this.draftSignatures.delete(request.requestId);
@@ -994,9 +1009,10 @@ export class BackgroundAskRuntime {
 /** Register branch recovery and boundary delivery for one extension runtime. */
 export function createBackgroundAskRuntime(
 	pi: ExtensionAPI,
-	remoteAsk?: RemoteAskRuntime
+	remoteAsk?: RemoteAskRuntime,
+	onChange?: () => void
 ): BackgroundAskRuntime {
-	const runtime = new BackgroundAskRuntime(pi, remoteAsk);
+	const runtime = new BackgroundAskRuntime(pi, remoteAsk, onChange);
 	pi.on("tool_execution_start", (event) => runtime.trackExecution(event));
 	pi.on("tool_execution_end", (event) =>
 		runtime.forgetExecution(event.toolCallId)

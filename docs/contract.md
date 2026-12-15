@@ -4,6 +4,10 @@
 
 The package adds no system-prompt rules, configuration paragraph, or skill. Each tool presents itself through a one-line index entry, a description of when to use it, and its input schema fields. `ask_user` applies when the agent needs something only the user can provide: information it could not find, an opinion or preference, or a choice between options. `wait_for_answers` applies when no other work is left and pending background answers are needed. Situational guidance appears in tool results: queued receipts, deferred waits, and validation errors. How often to ask and how to run an interview are left to the user's instructions.
 
+## Open forms metadata
+
+The extension publishes logical foreground and background form metadata through local events for Herdr. The snapshot includes queued forms even when their UI is hidden, and excludes completed forms. It contains a short title, question count, identity and creation time, not form options, context, drafts or answers. See [Integration events](remote-events.md#open-forms-metadata) for the wire contract and recovery scope.
+
 ## Input
 
 ```ts

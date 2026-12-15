@@ -11,6 +11,7 @@ import { getAskConfigStore, resetAskConfigStore } from "./config/store.ts";
 import { registerExtensionAsk } from "./extension-ask.ts";
 import { startAskGuiBridge } from "./gui-bridge.ts";
 import { InboxMirror } from "./inbox-mirror.ts";
+import { buildOpenForms, createOpenFormsPublisher } from "./open-forms.ts";
 import { registerQuestionStatus } from "./program-status.ts";
 import {
 	createRemoteAskRuntime,
@@ -26,13 +27,24 @@ export default function askExtension(pi: ExtensionAPI) {
 	resetAskConfigStore();
 	registerAskCheckpoint(pi);
 	registerQuestionStatus(pi);
-	const remoteAsk = createRemoteAskRuntime(pi.events);
+	let formsChanged = () => {
+		/* Publisher is attached below. */
+	};
+	const remoteAsk = createRemoteAskRuntime(pi.events, () => formsChanged());
 	pi.on("session_shutdown", () => {
 		remoteAsk.disposeAll();
 	});
 	// Active only when the GUI v2 broker passed its private endpoint; otherwise nothing changes.
 	const guiBridge = startAskGuiBridge(pi);
-	const backgroundAsk = createBackgroundAskRuntime(pi, remoteAsk);
+	const backgroundAsk = createBackgroundAskRuntime(pi, remoteAsk, () =>
+		formsChanged()
+	);
+	const openForms = createOpenFormsPublisher(pi.events, () =>
+		buildOpenForms(backgroundAsk.queuedRequests(), remoteAsk.pendingFlows())
+	);
+	formsChanged = openForms.changed;
+	formsChanged();
+	pi.on("session_shutdown", () => openForms.dispose());
 	const inbox = new InboxMirror();
 	registerInboxMirror(pi, backgroundAsk, remoteAsk, inbox);
 	if (guiBridge) {

@@ -131,6 +131,8 @@ export interface RemoteAskFlowHandle {
 export interface RemoteAskRuntime {
 	disposeAll: () => void;
 	pendingFlows: () => Array<{
+		flowId: string;
+		title?: string;
 		toolCallId?: string;
 		questions: AskQuestion[];
 		createdAt: number;
@@ -144,7 +146,12 @@ export interface RemoteAskRuntime {
 
 type EventBus = ExtensionAPI["events"];
 
-export function createRemoteAskRuntime(events: EventBus): RemoteAskRuntime {
+export function createRemoteAskRuntime(
+	events: EventBus,
+	onChange: () => void = () => {
+		/* No observer. */
+	}
+): RemoteAskRuntime {
 	const activeFlows = new Map<string, ActiveRemoteAskFlow>();
 	const unsubscribeSubmit = events.on(PI_ASK_SUBMIT_EVENT, (data) => {
 		handleSubmitEvent(events, activeFlows, data);
@@ -154,6 +161,7 @@ export function createRemoteAskRuntime(events: EventBus): RemoteAskRuntime {
 		pendingFlows: () => [...activeFlows.values()],
 		disposeAll() {
 			activeFlows.clear();
+			onChange();
 			unsubscribeSubmit();
 		},
 		submit(flowId, response) {
@@ -167,7 +175,7 @@ export function createRemoteAskRuntime(events: EventBus): RemoteAskRuntime {
 					};
 		},
 		startFlow(flow) {
-			return startRemoteAskFlow(events, activeFlows, flow);
+			return startRemoteAskFlow(events, activeFlows, flow, onChange);
 		},
 	};
 }
@@ -208,11 +216,13 @@ function handleSubmitEvent(
 function startRemoteAskFlow(
 	events: EventBus,
 	activeFlows: Map<string, ActiveRemoteAskFlow>,
-	flow: RemoteAskFlowInput
+	flow: RemoteAskFlowInput,
+	onChange: () => void
 ): RemoteAskFlowHandle {
 	const flowId = createFlowId(flow.toolCallId);
 	let completed = false;
 	activeFlows.set(flowId, { ...flow, flowId, createdAt: Date.now() });
+	onChange();
 	queueMicrotask(() => {
 		if (completed || !activeFlows.has(flowId)) {
 			return;
@@ -236,6 +246,7 @@ function startRemoteAskFlow(
 			}
 			completed = true;
 			activeFlows.delete(flowId);
+			onChange();
 			events.emit(PI_ASK_COMPLETED_EVENT, {
 				version: 1,
 				flowId,
@@ -251,6 +262,7 @@ function startRemoteAskFlow(
 			}
 			completed = true;
 			activeFlows.delete(flowId);
+			onChange();
 			events.emit(PI_ASK_WITHDRAWN_EVENT, {
 				version: 1,
 				flowId,
