@@ -7,6 +7,7 @@ import { createBackgroundAskRuntime } from "../src/background-ask.ts";
 import { DEFAULT_ASK_CONFIG } from "../src/config/defaults.ts";
 import { getAskConfigStore } from "../src/config/store.ts";
 import { PI_ASK_ANSWERED_EVENT } from "../src/extension-ask.ts";
+import { buildPendingWork } from "../src/pending-work.ts";
 import type { AskParams, AskResult } from "../src/types.ts";
 import { runAskFlow } from "../src/ui/controller.ts";
 import { registerWaitForAnswersTool } from "../src/wait-for-answers-tool.ts";
@@ -222,12 +223,50 @@ test("a delivered request ID stays reserved after its compacted queue record is 
 		h.runtime.dispose();
 	}
 });
+test("queued forms under one tool call retain separate reports without a target", () => {
+	const h = harness();
+	try {
+		h.runtime.enqueue("first", params, h.ctx as never, false, "shared");
+		h.runtime.enqueue("second", params, h.ctx as never, false, "shared");
+		const items = buildPendingWork(
+			h.runtime.pendingWork(),
+			h.runtime.activeToolCallIds(),
+			[]
+		);
+		assert.equal(items.length, 2);
+		assert.deepEqual(
+			items.map((item) => item.flowId),
+			[undefined, undefined]
+		);
+	} finally {
+		h.runtime.dispose();
+	}
+});
+
+test("a queued request with no identity remains pending without a target", () => {
+	const h = harness();
+	try {
+		h.runtime.enqueue("", params, h.ctx as never, false);
+		const items = buildPendingWork(
+			h.runtime.pendingWork(),
+			h.runtime.activeToolCallIds(),
+			[]
+		);
+		assert.equal(items.length, 1);
+		assert.equal(items[0].flowId, undefined);
+		assert.equal(items[0].summary, params.questions[0].prompt);
+	} finally {
+		h.runtime.dispose();
+	}
+});
+
 test("pending snapshot follows queued forms and removes them on completion", async () => {
 	const h = harness();
 	try {
 		assert.deepEqual(h.runtime.pendingWork(), []);
 		h.runtime.enqueue("pending", params, h.ctx as never, false);
 		const [item] = h.runtime.pendingWork();
+		assert.equal(item.flowId, "tool:pending");
 		assert.equal(item.summary, params.questions[0].prompt);
 		assert.equal(item.wakes, true);
 		assert.ok(item.wakeOn);

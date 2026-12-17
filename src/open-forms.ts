@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { QueuedRequest } from "./background-ask-state.ts";
+import { queuedFlowId } from "./queued-flow-id.ts";
 import type { RemoteAskRuntime } from "./remote-ask.ts";
 
 export const OPEN_FORMS_EVENT = "agent:open-forms";
@@ -31,14 +32,12 @@ export function buildOpenForms(
 	foreground: ReturnType<RemoteAskRuntime["pendingFlows"]>
 ): OpenForm[] {
 	const forms = new Map<string, OpenForm>();
-	const queuedFlowIds = new Set(
-		queued.map((request) => `tool:${request.toolCallId ?? request.requestId}`)
-	);
+	const queuedFlowIds = new Set(queued.map(queuedFlowId));
 	for (const request of queued) {
 		if (request.completion) {
 			continue;
 		}
-		const flowId = `tool:${request.toolCallId ?? request.requestId}`;
+		const flowId = queuedFlowId(request);
 		forms.set(flowId, {
 			flowId,
 			title: displayTitle(

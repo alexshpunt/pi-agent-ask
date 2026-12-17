@@ -8,6 +8,8 @@ The package adds no system-prompt rules, configuration paragraph, or skill. Each
 
 The extension publishes logical foreground and background form metadata through local events for Herdr. The snapshot includes queued forms even when their UI is hidden, and excludes completed forms. It contains a short title, question count, identity and creation time, not form options, context, drafts or answers. See [Integration events](remote-events.md#open-forms-metadata) for the wire contract and recovery scope.
 
+Synchronous pending-work reports include the matching form identity only when it is unambiguous; see [Pending work identity](remote-events.md#pending-work-identity).
+
 ## Input
 
 ```ts

@@ -38,6 +38,7 @@ import type { GuiQueuePresenter } from "./gui-queue.ts";
 import { beginUserWait } from "./herdr-wait-state.ts";
 import { imageContent } from "./images.ts";
 import type { InboxMirror } from "./inbox-mirror.ts";
+import { queuedFlowId } from "./queued-flow-id.ts";
 import {
 	applyRemoteAskResponse,
 	type RemoteAskFlowHandle,
@@ -188,6 +189,9 @@ export class BackgroundAskRuntime {
 			.filter((request) => !request.completion)
 			.map((request) => ({
 				kind: "question",
+				...((request.toolCallId ?? request.requestId)
+					? { flowId: queuedFlowId(request) }
+					: {}),
 				summary: request.params.questions
 					.map((question) => question.prompt)
 					.join("; "),

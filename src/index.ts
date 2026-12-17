@@ -12,6 +12,7 @@ import { registerExtensionAsk } from "./extension-ask.ts";
 import { startAskGuiBridge } from "./gui-bridge.ts";
 import { InboxMirror } from "./inbox-mirror.ts";
 import { buildOpenForms, createOpenFormsPublisher } from "./open-forms.ts";
+import { buildPendingWork, pendingWorkListener } from "./pending-work.ts";
 import { registerQuestionStatus } from "./program-status.ts";
 import {
 	createRemoteAskRuntime,
@@ -54,33 +55,13 @@ export default function askExtension(pi: ExtensionAPI) {
 	pi.on("session_shutdown", () => removePendingPublisher());
 	const removePendingPublisher = pi.events.on(
 		"agent:pending-work",
-		(value: unknown) => {
-			if (!value || typeof value !== "object") {
-				return;
-			}
-			const request = value as { version?: unknown; add?: unknown };
-			if (request.version !== 1 || typeof request.add !== "function") {
-				return;
-			}
-			const add = request.add as (
-				item: ReturnType<typeof backgroundAsk.pendingWork>[number]
-			) => void;
-			const queued = backgroundAsk.activeToolCallIds();
-			const foreground = remoteAsk
-				.pendingFlows()
-				.filter((flow) => !(flow.toolCallId && queued.has(flow.toolCallId)))
-				.map((flow) => ({
-					kind: "question",
-					summary: flow.questions.map((question) => question.prompt).join("; "),
-					state: "awaiting answer",
-					wakes: true,
-					wakeOn: "an answer",
-					startedAt: flow.createdAt,
-				}));
-			for (const item of [...backgroundAsk.pendingWork(), ...foreground]) {
-				add(item);
-			}
-		}
+		pendingWorkListener(() =>
+			buildPendingWork(
+				backgroundAsk.pendingWork(),
+				backgroundAsk.activeToolCallIds(),
+				remoteAsk.pendingFlows()
+			)
+		)
 	);
 	registerBackgroundAnswerRenderer(pi);
 	registerExtensionAsk(pi, backgroundAsk);
