@@ -12,6 +12,10 @@ The title is the explicit title, or the first prompt if blank, or `Question`. Wh
 
 **Known limitation:** queued forms identify their remote flow as `tool:${toolCallId ?? requestId}`. If an extension enqueues several forms under the same tool call, those forms share a flow ID: the remote runtime can overwrite a flow, and this snapshot contains only one row for that ID until all matching queued forms close. Consumers cannot distinguish or independently target those forms by this metadata.
 
+## Pending work identity
+
+The synchronous `agent:pending-work` version 1 request accepts additional metadata such as `purpose`. Each open question contributes its existing pending-work report and, when its identity is unambiguous, an optional `flowId` matching its open-form identity. Consumers may ignore the field. Missing identities and IDs shared by multiple pending forms are omitted rather than pointing to another form. The ID contains no question text, answers or drafts. This does not change delivery or guarantee that a remote submit surface is active.
+
 ## External UI negotiation
 
 Foreground `ask_user` outside TUI mode emits `pi-agent-ask:external-ui` once per call, after validation and context-file loading. This synchronous event lets a connected bridge offer a UI:
