@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +12,20 @@ import type { AskImage } from "./types.ts";
 const execute = promisify(execFile);
 const newline = /\r?\n/;
 const formats = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const wslVersion = /microsoft|wsl/i;
+const powershellCandidates = [
+	"/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe",
+	"powershell.exe",
+	"pwsh.exe",
+];
+
+type Command = (program: string, args: string[]) => Promise<Buffer | undefined>;
+interface ClipboardOptions {
+	platform?: NodeJS.Platform;
+	env?: NodeJS.ProcessEnv;
+	readVersion?: () => string;
+	command?: Command;
+}
 
 async function command(
 	program: string,
@@ -29,7 +44,8 @@ async function command(
 }
 
 async function linuxClipboard(
-	wayland: boolean
+	wayland: boolean,
+	command: Command
 ): Promise<AskImage | null | undefined> {
 	const program = wayland ? "wl-paste" : "xclip";
 	const types = await command(
@@ -63,7 +79,9 @@ async function linuxClipboard(
 		: null;
 }
 
-async function windowsClipboard(): Promise<AskImage | null | undefined> {
+async function windowsClipboard(
+	command: Command
+): Promise<AskImage | null | undefined> {
 	const directory = await mkdtemp(join(tmpdir(), "pi-ask-clipboard-"));
 	try {
 		const path = join(directory, "image.png");
@@ -78,12 +96,17 @@ async function windowsClipboard(): Promise<AskImage | null | undefined> {
 			"$image = [System.Windows.Forms.Clipboard]::GetImage()",
 			`if ($image) { try { $image.Save('${windowsPath}', [System.Drawing.Imaging.ImageFormat]::Png); Write-Output 'ok' } finally { $image.Dispose() } } else { Write-Output 'empty' }`,
 		].join("; ");
-		const result = await command("powershell.exe", [
-			"-NoProfile",
-			"-STA",
-			"-Command",
-			script,
-		]);
+		let result: Buffer | undefined;
+		for (const executable of powershellCandidates) {
+			result = await command(executable, [
+				"-NoProfile",
+				"-NonInteractive",
+				"-STA",
+				"-Command",
+				script,
+			]);
+			if (result !== undefined) break;
+		}
 		if (result === undefined) {
 			return;
 		}
@@ -101,23 +124,42 @@ async function windowsClipboard(): Promise<AskImage | null | undefined> {
 	}
 }
 
-async function readLinuxClipboard(): Promise<AskImage | null | undefined> {
-	const wsl = !!(process.env.WSL_DISTRO_NAME || process.env.WSL_INTEROP);
+function isWsl(env: NodeJS.ProcessEnv, readVersion: () => string): boolean {
+	if (env.WSL_DISTRO_NAME || env.WSLENV) return true;
+	try {
+		return wslVersion.test(readVersion());
+	} catch {
+		return false;
+	}
+}
+
+async function readLinuxClipboard(
+	options: ClipboardOptions
+): Promise<AskImage | null | undefined> {
+	const env = options.env ?? process.env;
+	const run = options.command ?? command;
+	const wsl = isWsl(
+		env,
+		options.readVersion ?? (() => readFileSync("/proc/version", "utf8"))
+	);
 	let image =
-		process.env.WAYLAND_DISPLAY || wsl ? await linuxClipboard(true) : undefined;
+		env.WAYLAND_DISPLAY || wsl ? await linuxClipboard(true, run) : undefined;
 	if (image === undefined) {
-		image = await linuxClipboard(false);
+		image = await linuxClipboard(false, run);
 	}
 	if (!image && wsl) {
-		image = (await windowsClipboard()) ?? image;
+		const windowsImage = await windowsClipboard(run);
+		if (windowsImage !== undefined) image = windowsImage;
 	}
 	return image;
 }
 
 /** Read an explicit clipboard paste without changing the clipboard or keeping temporary files. */
-export async function readClipboardImage(): Promise<AskImage | null> {
-	if (process.platform === "linux") {
-		const image = await readLinuxClipboard();
+export async function readClipboardImage(
+	options: ClipboardOptions = {}
+): Promise<AskImage | null> {
+	if ((options.platform ?? process.platform) === "linux") {
+		const image = await readLinuxClipboard(options);
 		if (image !== undefined) {
 			return image;
 		}

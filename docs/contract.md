@@ -162,7 +162,7 @@ Normal tool results, background messages, direct waits, recovered answer deliver
 
 Submitted image data is stored in the session journal and survives reload and resume. History exports embed image data URIs in the Markdown file, with the owning answer/note identified; viewers without data-URI support still keep the bytes in that file.
 
-The TUI accepts images through clipboard input. Linux uses a native clipboard or `wl-paste`/`xclip`; WSL can fall back to Windows clipboard access through PowerShell. It has no file picker, path input or graphical preview. The Inbox accepts images pasted into its reply, as described below.
+The TUI accepts images through clipboard input. Linux uses a native clipboard or `wl-paste`/`xclip`; WSL can fall back to Windows clipboard access through PowerShell, including when WSL variables and Windows directories are absent from the process environment. It has no file picker, path input or graphical preview. The Inbox accepts images pasted into its reply, as described below.
 
 ## Plannotator Inbox
 
