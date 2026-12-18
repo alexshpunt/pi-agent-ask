@@ -11,7 +11,7 @@ test("a trimmed WSL environment reads an image through Windows PowerShell", asyn
 	let imagePath = "";
 	const image = await readClipboardImage({
 		platform: "linux",
-		env: { PATH: "/usr/bin:/bin" },
+		env: Object.fromEntries([["PATH", "/usr/bin:/bin"]]),
 		readVersion: () => "Linux version 6.6.87.2-microsoft-standard-WSL2",
 		command: async (program, args) => {
 			calls.push(program);
@@ -23,7 +23,7 @@ test("a trimmed WSL environment reads an image through Windows PowerShell", asyn
 				await writeFile(imagePath, Buffer.from("image bytes"));
 				return Buffer.from("ok\n");
 			}
-			return undefined;
+			return;
 		},
 	});
 	assert.equal(image?.mimeType, "image/png");
@@ -35,13 +35,17 @@ test("WSL tries alternate PowerShell executables and preserves an empty clipboar
 	const calls: string[] = [];
 	const image = await readClipboardImage({
 		platform: "linux",
-		env: { WSLENV: "example" },
+		env: Object.fromEntries([["WSLENV", "example"]]),
 		readVersion: () => "Linux",
-		command: async (program) => {
+		command: (program) => {
 			calls.push(program);
-			if (program === "wslpath") return Buffer.from("C:\\image.png");
-			if (program === "pwsh.exe") return Buffer.from("empty");
-			return undefined;
+			if (program === "wslpath") {
+				return Promise.resolve(Buffer.from("C:\\image.png"));
+			}
+			if (program === "pwsh.exe") {
+				return Promise.resolve(Buffer.from("empty"));
+			}
+			return Promise.resolve(undefined);
 		},
 	});
 	assert.equal(image, null);
@@ -59,12 +63,12 @@ test("native Linux uses the offered Wayland image without invoking Windows", asy
 	const calls: string[] = [];
 	const image = await readClipboardImage({
 		platform: "linux",
-		env: { WAYLAND_DISPLAY: "wayland-0" },
+		env: Object.fromEntries([["WAYLAND_DISPLAY", "wayland-0"]]),
 		readVersion: () => "Linux version 6.8",
-		command: async (program, args) => {
+		command: (program, args) => {
 			calls.push(program);
-			return Buffer.from(
-				args[0] === "--list-types" ? "image/jpeg\n" : "jpeg bytes"
+			return Promise.resolve(
+				Buffer.from(args[0] === "--list-types" ? "image/jpeg\n" : "jpeg bytes")
 			);
 		},
 	});
@@ -77,15 +81,17 @@ test("native Linux falls back to X11 when Wayland is unavailable", async () => {
 	const calls: string[] = [];
 	const image = await readClipboardImage({
 		platform: "linux",
-		env: { WAYLAND_DISPLAY: "wayland-0" },
+		env: Object.fromEntries([["WAYLAND_DISPLAY", "wayland-0"]]),
 		readVersion: () => {
 			throw new Error("unavailable");
 		},
-		command: async (program, args) => {
+		command: (program, args) => {
 			calls.push(program);
-			if (program === "wl-paste") return undefined;
-			return Buffer.from(
-				args.includes("TARGETS") ? "image/png\n" : "png bytes"
+			if (program === "wl-paste") {
+				return Promise.resolve(undefined);
+			}
+			return Promise.resolve(
+				Buffer.from(args.includes("TARGETS") ? "image/png\n" : "png bytes")
 			);
 		},
 	});

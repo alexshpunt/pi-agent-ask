@@ -21,10 +21,10 @@ const powershellCandidates = [
 
 type Command = (program: string, args: string[]) => Promise<Buffer | undefined>;
 interface ClipboardOptions {
-	platform?: NodeJS.Platform;
-	env?: NodeJS.ProcessEnv;
-	readVersion?: () => string;
 	command?: Command;
+	env?: NodeJS.ProcessEnv;
+	platform?: NodeJS.Platform;
+	readVersion?: () => string;
 }
 
 async function command(
@@ -105,7 +105,9 @@ async function windowsClipboard(
 				"-Command",
 				script,
 			]);
-			if (result !== undefined) break;
+			if (result !== undefined) {
+				break;
+			}
 		}
 		if (result === undefined) {
 			return;
@@ -125,7 +127,9 @@ async function windowsClipboard(
 }
 
 function isWsl(env: NodeJS.ProcessEnv, readVersion: () => string): boolean {
-	if (env.WSL_DISTRO_NAME || env.WSLENV) return true;
+	if (env.WSL_DISTRO_NAME || env.WSLENV) {
+		return true;
+	}
 	try {
 		return wslVersion.test(readVersion());
 	} catch {
@@ -149,7 +153,9 @@ async function readLinuxClipboard(
 	}
 	if (!image && wsl) {
 		const windowsImage = await windowsClipboard(run);
-		if (windowsImage !== undefined) image = windowsImage;
+		if (windowsImage !== undefined) {
+			image = windowsImage;
+		}
 	}
 	return image;
 }
