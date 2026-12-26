@@ -351,7 +351,7 @@ Circus shows the form in its window through the `circus` key in `package.json` a
 - The window reads the open questions from the journal: an `ask:history-request` without an `ask:history-completed`. So a question stays open while Pi does not run.
 - An answer comes as `circus:data` with `{ name: "ask-user", type: "ask:answer", data: { requestId, response } }`. `response` is a [remote response](remote-events.md). An answer that does not fit the question leaves it open and shows an error.
 - All open questions are in view together. A question does not wait for the one before it.
-- When Pi stopped while a blocking question waited, the answer goes to the agent as a user message, as in [Interrupted ask resume](#interrupted-ask-resume).
+- When Pi ends while a blocking question waits, the question stays open. A stop by the user cancels it. The answer then goes to the agent as a user message, as in [Interrupted ask resume](#interrupted-ask-resume).
 - When the form goes off, a waiting or working agent gets each open question back, with the fallback message, and goes on. An idle agent is not woken, and its questions stay open until the form returns.
 - A message of the user releases a running `wait_for_answers` as `user_message`.
 

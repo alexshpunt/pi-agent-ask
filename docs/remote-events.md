@@ -33,6 +33,8 @@ type ExternalAskProvider = {
   id: string;
   /** Several forms can be open together. Otherwise a form waits until the one before it closes. */
   concurrent?: boolean;
+  /** The process is about to end and the UI takes the answer later. Then an abort leaves the question open. */
+  isLeaving?(): boolean;
   open(request: ExternalAskRequest): Promise<unknown>;
 };
 
