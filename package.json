@@ -37,6 +37,7 @@
   "files": [
     "src/",
     "circus/",
+    "skills/",
     "assets/ask.webp",
     "assets/ask-gallery.webp",
     "docs/configuration.md",
@@ -67,6 +68,9 @@
   "pi": {
     "extensions": [
       "./src/index.ts"
+    ],
+    "skills": [
+      "./skills"
     ],
     "image": "https://raw.githubusercontent.com/alexshpunt/pi-agent-ask/main/assets/ask-gallery.webp"
   },
