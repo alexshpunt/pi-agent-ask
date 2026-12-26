@@ -58,6 +58,8 @@ If Plannotator is installed and its Inbox is on, each form also appears in the l
 
 On Review, highlight Submit or Cancel and press `n` to add a text comment. Enter saves it; then confirm the action. A commented cancellation reaches the agent as a cancellation, not approval.
 
+In Circus, a GUI for agents, the form shows above the message field. Several open questions show together, and a text next to a chosen option goes to the agent as a note. An open question stays after you close the window, and your answer starts an agent that sleeps. Settings → Extensions turns the form off; the agent then asks in an ordinary message.
+
 The agent can call `wait_for_answers` to wait for your answers. Hiding the panel or sending a normal message releases that wait without cancelling the questions.
 
 Want the agent to stay available instead of waiting? Run `/ask-mode` and opt into Background-only, globally or for a trusted project. Every question then uses the queue, and the agent has no wait tool. Changing the mode after the first model request asks for confirmation because changing tools can invalidate the prompt cache. See [question modes](docs/configuration.md#question-mode).

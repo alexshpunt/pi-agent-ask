@@ -45,6 +45,7 @@ The codebase is split so the implementation reads through file boundaries and na
 - `src/extension-ask.ts` — `pi-agent-ask:enqueue` handshake that lets another extension queue a background form with an owner, and the `pi-agent-ask:answered` event the queue emits before delivering any background answer
 - `src/external-ui.ts` — per-call external UI negotiation and foreground wait, using the same input lock, remote validation, and result serialization
 - `src/circus-forms.ts` — the half of the Circus form that runs in Pi: the switch, the answers from the window, and the answer to a question whose Pi stopped; the window reads the questions from the journal itself
+- `circus/` — the half of the Circus form that runs in its window, without a build: `index.js` finds the open questions in the session entries and sends the answers, `form.js` draws one request, `questions.js` holds the logic without a page
 - `src/gui-queue.ts` — the presenter interface through which the background queue shows its forms in the GUI (present, put aside, withdraw), so `background-ask.ts` never depends on the socket bridge
 - `src/gui-bridge.ts` — private socket bridge to the Herdr GUI v2 broker: offers the `stereo-gui-v2` external provider while connected, relays flows, revisioned drafts, paged context and operation-id-deduplicated submit and cancel through the remote submit path, plus the queue surface order, the background mark, the `aside` state and the idempotent `queue` operation (inert without the broker's environment variables)
 - `src/schema.ts` — TypeBox schema
