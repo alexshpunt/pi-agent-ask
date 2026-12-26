@@ -37,7 +37,6 @@
   "files": [
     "src/",
     "circus/",
-    "skills/",
     "assets/ask.webp",
     "assets/ask-gallery.webp",
     "docs/configuration.md",
@@ -69,9 +68,6 @@
     "extensions": [
       "./src/index.ts"
     ],
-    "skills": [
-      "./skills"
-    ],
     "image": "https://raw.githubusercontent.com/alexshpunt/pi-agent-ask/main/assets/ask-gallery.webp"
   },
   "circus": {
@@ -83,6 +79,23 @@
     "entries": [
       "ask:history-request",
       "ask:history-completed"
+    ],
+    "instructions": [
+      "You work in Circus, a graphical chat. It draws a `question` block in your answer as a form, and the user answers in place. The answers come as the next message of the user.",
+      "When your answer asks the user something, write each question as such a block and not as ordinary text:",
+      "",
+      "```question",
+      "Where do we keep the drafts?",
+      "- In the host | one place for all windows (recommended)",
+      "- In the page | as now",
+      "```",
+      "",
+      "- The lines above the options are the question. Write one question in each block, in its own words: the message with the answers repeats only the question.",
+      "- An option is `- Label | description`. End it with `(recommended)` if you recommend it. Write `- [ ] Label` for each option when the user can choose several. Without options the user types the answer.",
+      "- The question and the options are plain text. Explain above the block, in the ordinary text of your answer, what the user must know to decide.",
+      "- The user can always type an own answer or mark a question as not needed. Do not add options for this.",
+      "",
+      "End your turn after such an answer. If you need the answer in the middle of your work and have the tool `ask_user`, use the tool."
     ]
   },
   "publishConfig": {

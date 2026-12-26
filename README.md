@@ -70,7 +70,7 @@ Where do we keep the drafts?
 ```
 ````
 
-With `- [ ] In the host` the user can choose several options. Without options the user types the answer. Your answers go to the agent as your next message. The skill `ask-in-text` tells an agent about these blocks. Pi loads it with this package. For another agent, copy [its folder](skills/ask-in-text) to the skills of that agent.
+With `- [ ] In the host` the user can choose several options. Without options the user types the answer. Your answers go to the agent as your next message. Circus tells Pi, Codex and Claude Code about these blocks, so there is nothing to set up for them.
 
 An open question stays after you close the window, and your answer starts an agent that sleeps. Settings → Extensions turns the form off; the agent then asks in an ordinary message.
 
