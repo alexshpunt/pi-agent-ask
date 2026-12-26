@@ -344,6 +344,17 @@ The rich ask flow uses `ctx.ui.custom()` and opens only in TUI mode. A non-TUI f
 
 Without a supported connection, print, JSON, RPC, and other non-TUI calls keep the `Needs user input: ask_user requires interactive TUI mode.` message and cancelled result. A non-TUI background call keeps that fallback too, unless the Herdr GUI v2 bridge is connected: then the call is queued like a TUI background ask and its form is presented in the GUI (see "GUI background queue" below).
 
+### Circus
+
+Circus shows the form in its window through the `circus` key in `package.json` and switches it with the event `circus:switch` `{ name: "ask-user", on }`. Before the first such event, nothing changes for a non-TUI call.
+
+- The window reads the open questions from the journal: an `ask:history-request` without an `ask:history-completed`. So a question stays open while Pi does not run.
+- An answer comes as `circus:data` with `{ name: "ask-user", type: "ask:answer", data: { requestId, response } }`. `response` is a [remote response](remote-events.md). An answer that does not fit the question leaves it open and shows an error.
+- All open questions are in view together. A question does not wait for the one before it.
+- When Pi stopped while a blocking question waited, the answer goes to the agent as a user message, as in [Interrupted ask resume](#interrupted-ask-resume).
+- When the form goes off, a waiting or working agent gets each open question back, with the fallback message, and goes on. An idle agent is not woken, and its questions stay open until the form returns.
+- A message of the user releases a running `wait_for_answers` as `user_message`.
+
 ### GUI background queue
 
 With the GUI bridge connected, `ask_user` with `background: true` and `wait_for_answers` work as in the TUI, over the same persistent queue and journal:

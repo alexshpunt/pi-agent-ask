@@ -52,18 +52,23 @@ async function ask(title: "answer" | "off", background: boolean) {
 							name: "ask_user",
 							arguments: { title, background, questions },
 						}),
-						...(background
-							? [
+					],
+					{ stopReason: "toolUse" }
+				),
+				...(background
+					? [
+							assistantMessage(
+								[
 									toolCall({
 										id: "wait",
 										name: "wait_for_answers",
 										arguments: {},
 									}),
-								]
-							: []),
-					],
-					{ stopReason: "toolUse" }
-				),
+								],
+								{ stopReason: "toolUse" }
+							),
+						]
+					: []),
 				assistantMessage([text("Continued after the result")]),
 			],
 		}).run("Ask the user to choose a color.");

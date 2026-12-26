@@ -31,6 +31,8 @@ type ExternalAskConnection = {
 type ExternalAskProvider = {
   version: 1;
   id: string;
+  /** Several forms can be open together. Otherwise a form waits until the one before it closes. */
+  concurrent?: boolean;
   open(request: ExternalAskRequest): Promise<unknown>;
 };
 

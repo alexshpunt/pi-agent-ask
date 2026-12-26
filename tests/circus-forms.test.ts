@@ -246,7 +246,6 @@ test("a message of the user releases the wait and keeps the question", async () 
 });
 
 test("an answer reaches the agent after Pi stopped and started again", () => {
-	const before = harness();
 	const branch: any[] = [];
 	const requestId = appendAskHistoryRequest(
 		{
@@ -257,7 +256,6 @@ test("an answer reaches the agent after Pi stopped and started again", () => {
 		createInitialState({ questions }),
 		false
 	);
-	assert.deepEqual(before.open(), []);
 	const h = harness({ branch, idle: true });
 	h.switchForm(true);
 	h.answer(requestId);

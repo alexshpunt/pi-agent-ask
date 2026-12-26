@@ -6,11 +6,15 @@ export default function circusDriver(pi: ExtensionAPI): void {
 	const switchForm = (on: boolean) =>
 		pi.events.emit("circus:switch", { name: "ask-user", on });
 	pi.on("session_start", () => switchForm(true));
+	let title: unknown;
 	pi.on("tool_call", (event, ctx) => {
-		if (event.toolName !== "ask_user") {
-			return;
+		if (event.toolName === "ask_user") {
+			title = event.input.title;
+			if (event.input.background) {
+				// The answer comes during the wait that follows.
+				return;
+			}
 		}
-		const { title } = event.input as { title?: string };
 		const poll = setInterval(() => {
 			const request = ctx.sessionManager
 				.getEntries()
