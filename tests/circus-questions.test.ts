@@ -9,6 +9,7 @@ import {
 	parseQuestion,
 	// @ts-expect-error The window loads this file as it is, without types.
 } from "../circus/questions.js";
+import manifest from "../package.json" with { type: "json" };
 import { parseRemoteResponse } from "../src/remote-ask.ts";
 
 const request = { requestId: "r1", background: false };
@@ -105,6 +106,17 @@ test("a question in the text has its options below it", () => {
 	);
 	assert.equal(parseQuestion("Which?\n- [ ] One\n- [ ] Two").multi, true);
 	assert.deepEqual(parseQuestion("What name?").options, []);
+});
+
+test("the window reads the question that the agent learns from", () => {
+	const text = manifest.circus.instructions.join("\n");
+	const [, source] = text.match(/```question\n([\s\S]*?)```/) ?? [];
+	const { prompt, options } = parseQuestion(source);
+	assert.equal(prompt, "Where do we keep the drafts?");
+	assert.deepEqual(
+		options.map((option: { recommended: boolean }) => option.recommended),
+		[true, false]
+	);
 });
 
 test("the context of a question has no other questions", () => {
