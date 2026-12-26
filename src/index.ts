@@ -7,6 +7,7 @@ import { registerAskSettingsCommand } from "./ask-settings-command.ts";
 import { registerAskTool } from "./ask-tool.ts";
 import { registerBackgroundAnswerRenderer } from "./background-answer.ts";
 import { createBackgroundAskRuntime } from "./background-ask.ts";
+import { registerCircusForms } from "./circus-forms.ts";
 import { getAskConfigStore, resetAskConfigStore } from "./config/store.ts";
 import { registerExtensionAsk } from "./extension-ask.ts";
 import { startAskGuiBridge } from "./gui-bridge.ts";
@@ -52,6 +53,7 @@ export default function askExtension(pi: ExtensionAPI) {
 		// The same queue, journal, waits and delivery as in the TUI; the GUI only shows the forms (LPT-2300).
 		backgroundAsk.attachGui(guiBridge);
 	}
+	registerCircusForms(pi, remoteAsk, backgroundAsk);
 	pi.on("session_shutdown", () => removePendingPublisher());
 	const removePendingPublisher = pi.events.on(
 		"agent:pending-work",

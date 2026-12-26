@@ -21,6 +21,7 @@ import {
 	type PendingAskToolCall,
 } from "./pending-ask.ts";
 import type { RemoteAskRuntime } from "./remote-ask.ts";
+import type { AskResult } from "./types.ts";
 import { runAskFlow } from "./ui/controller.ts";
 
 const REOPEN_REASONS: ReadonlySet<SessionStartEvent["reason"]> = new Set([
@@ -144,13 +145,27 @@ async function reopenPendingAsk(
 		expandAskCheckpoint(ctx.sessionManager.getBranch()),
 		pendingAsk.toolCallId
 	);
+	deliverRecoveredAnswer(pi, ctx, {
+		requestId,
+		toolCallId: pendingAsk.toolCallId,
+		result,
+	});
+}
+
+/** The tool call of the question ended with its process, so the answer goes to the agent as a message. */
+export function deliverRecoveredAnswer(
+	pi: Pick<ExtensionAPI, "appendEntry" | "sendUserMessage">,
+	ctx: ExtensionContext,
+	answer: { requestId?: string; result: AskResult; toolCallId: string }
+): void {
+	const { requestId, result, toolCallId } = answer;
 	if (requestId) {
 		appendAskHistoryCompletion(pi, {
 			requestId,
 			result: { ...result, requestId },
 		});
 	}
-	appendPendingAskDismissal(pi, pendingAsk.toolCallId);
+	appendPendingAskDismissal(pi, toolCallId);
 	if (result.cancelled) {
 		ctx.ui.notify(DISMISS_NOTICE, "info");
 		return;

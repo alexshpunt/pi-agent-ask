@@ -34,10 +34,22 @@ export interface ExternalAskRequest {
 
 /** A bridge offers this only after verifying that its UI is connected and supported. */
 export interface ExternalAskProvider {
+	/** The UI shows several forms together, so a form does not wait until the one before it closes. */
+	concurrent?: boolean;
 	id: string;
-	/** Wait for an explicit answer/cancel; rejection is a UI failure, not cancellation. */
+	/**
+	 * Wait for an explicit answer/cancel; rejection is a UI failure, not cancellation. Reject with
+	 * `ExternalAskUnavailable` when the UI goes away: the agent then asks the user in its message.
+	 */
 	open(request: ExternalAskRequest): Promise<unknown>;
 	version: 1;
+}
+
+export class ExternalAskUnavailable extends Error {
+	constructor() {
+		super("The question form is not available any more.");
+		this.name = "ExternalAskUnavailable";
+	}
 }
 
 /** First supported provider wins. Late or unsupported connections return false. */
@@ -123,7 +135,9 @@ interface ExternalAskFlow {
 
 /** Wait once, validate with the shared remote-answer rules, and release the UI on exit. */
 export function runExternalAskFlow(input: ExternalAskFlow): Promise<AskResult> {
-	return withAskSurface(input.signal, () => waitForExternalAnswer(input));
+	return input.provider.concurrent
+		? waitForExternalAnswer(input)
+		: withAskSurface(input.signal, () => waitForExternalAnswer(input));
 }
 
 async function waitForExternalAnswer(
