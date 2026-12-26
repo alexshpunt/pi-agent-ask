@@ -27,4 +27,5 @@ export const styles = `
 .reply-block .ask~* .ask-actions {margin-top:12px}
 .reply-block .launch-error {margin:12px 0}
 .ask-call.view-row {width:100%;margin-bottom:8px}
+.ask-call.view-row>svg:last-child {color:var(--ink-secondary);stroke:currentColor}
 `;
