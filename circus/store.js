@@ -24,11 +24,25 @@ export function createStore(circus, changed) {
 			answer.files = answer.files.filter(circus.kit.fileName);
 		}
 	}
+	/** Keeps only what belongs to a question that waits. */
+	function keep() {
+		const questions = questionsOf(groups);
+		const ids = groups.map(({ id }) => id);
+		const texts = questions.map((question) => answerOf(question).text.trim());
+		circus.draft.set(
+			{
+				answers: Object.fromEntries(
+					questions
+						.filter(({ key }) => answers[key])
+						.map(({ key }) => [key, answers[key]])
+				),
+				cancelled: cancelled.filter((id) => ids.includes(id)),
+			},
+			texts.filter(Boolean).join("\n\n")
+		);
+	}
 	function save() {
-		const texts = questionsOf(groups)
-			.filter((question) => answerOf(question).text.trim())
-			.map((question) => answerOf(question).text.trim());
-		circus.draft.set({ answers, cancelled }, texts.join("\n\n"));
+		keep();
 		changed();
 	}
 	function change(question, part) {
@@ -37,7 +51,24 @@ export function createStore(circus, changed) {
 	}
 	read();
 
-	const store = {
+	/** The questions of a group go away when the agent has its answers, so only a failure needs work here. */
+	async function run(group, act) {
+		sending.add(group.id);
+		faults.delete(group.id);
+		changed();
+		try {
+			await act(group.questions.map(answerOf));
+			for (const { key } of group.questions) {
+				delete answers[key];
+			}
+		} catch (error) {
+			faults.set(group.id, error.message);
+		}
+		sending.delete(group.id);
+		save();
+	}
+
+	return {
 		answerOf,
 		change,
 		count,
@@ -62,7 +93,12 @@ export function createStore(circus, changed) {
 			);
 		},
 		setGroups(next) {
+			const keysOf = (some) => questionsOf(some).map(({ key }) => key);
+			const isSame = String(keysOf(groups)) === String(keysOf(next));
 			groups = next;
+			if (!isSame) {
+				keep();
+			}
 		},
 		pick(question, index) {
 			const { value } = question.options[index];
@@ -78,7 +114,7 @@ export function createStore(circus, changed) {
 		skip: (question) => change(question, { skip: !answerOf(question).skip }),
 		async cancel(group) {
 			if (group.cancel) {
-				await store.run([group], group.cancel);
+				await run(group, group.cancel);
 			} else {
 				cancelled = [...cancelled, group.id];
 				save();
@@ -88,31 +124,10 @@ export function createStore(circus, changed) {
 			cancelled = cancelled.filter((id) => id !== group.id);
 			save();
 		},
-		/** The questions of a group go away when the agent has its answers, so only a failure needs work here. */
-		async run(some, act) {
-			for (const { id } of some) {
-				sending.add(id);
-				faults.delete(id);
-			}
-			changed();
-			for (const group of some) {
-				try {
-					await act(group.questions.map(answerOf));
-					for (const { key } of group.questions) {
-						delete answers[key];
-					}
-				} catch (error) {
-					faults.set(group.id, error.message);
-				}
-				sending.delete(group.id);
-			}
-			save();
-		},
 		async send(some) {
 			for (const group of some) {
-				await store.run([group], group.send);
+				await run(group, group.send);
 			}
 		},
 	};
-	return store;
 }

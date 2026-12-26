@@ -5,7 +5,7 @@ description: Use in the GUI Circus when your answer to the user contains questio
 
 # Ask in the text
 
-Circus draws a `question` block in your answer as a form. The user answers it in place, and the answers come as the next message of the user. Outside of Circus the block is plain code, so ask in ordinary text there.
+Circus draws a `question` block in your answer as a form. The user answers it in place, and the answers come as the next message of the user. You are in Circus if your shell has the variable `CIRCUS_HOST_ADDRESS`. Elsewhere the block is plain code, so ask in ordinary text there.
 
 ````md
 The host can keep the drafts for all windows, or each page keeps its own.

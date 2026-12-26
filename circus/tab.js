@@ -161,6 +161,21 @@ export function createTab(circus, store) {
 		}
 		return list;
 	}
+	function drawBody() {
+		// A form with the focus must stay on the page while the user types.
+		if (current !== ALL && drawn === current) {
+			return;
+		}
+		form = undefined;
+		const question = find();
+		const fresh = question ? drawQuestion(question) : drawList();
+		// An equal list stays, with its place and its focus.
+		if (question || !fresh.isEqualNode(shownBody)) {
+			shownBody.replaceWith(fresh);
+			shownBody = fresh;
+		}
+		drawn = current;
+	}
 	function paint() {
 		if (!tab.isOpen()) {
 			return;
@@ -168,15 +183,7 @@ export function createTab(circus, store) {
 		if (current !== ALL && !(find() && !store.isSending(find().group))) {
 			current = ALL;
 		}
-		// A form with the focus must stay on the page while the user types.
-		if (current === ALL || drawn !== current) {
-			form = undefined;
-			const question = find();
-			const fresh = question ? drawQuestion(question) : drawList();
-			shownBody.replaceWith(fresh);
-			shownBody = fresh;
-			drawn = current;
-		}
+		drawBody();
 		form?.paint();
 		paintBar();
 		paintEnd();
@@ -212,7 +219,9 @@ export function createTab(circus, store) {
 		if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) {
 			return;
 		}
-		if (key === "Enter" && !event.shiftKey && !target.closest("button,.sash")) {
+		// An option keeps the focus after a click, and Enter must not take the choice back.
+		const hasOwnEnter = target.closest("button:not([role]),.sash");
+		if (key === "Enter" && !event.shiftKey && !hasOwnEnter) {
 			event.preventDefault();
 			forward();
 		} else if (target.tagName !== "TEXTAREA") {

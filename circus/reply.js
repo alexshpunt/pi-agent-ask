@@ -12,9 +12,12 @@ export function createReplyQuestions(circus, { store, show, changed }) {
 	circus.addBlock("question", draw);
 
 	function draw(box, { source, before, reply }) {
-		blocks = blocks.filter(
-			(block) => block.box !== box && block.box.isConnected
-		);
+		const known = blocks.find((block) => block.box === box);
+		if (known) {
+			known.reply = reply;
+			changed();
+			return;
+		}
 		const question = {
 			key: `text:${source}`,
 			context: contextOf(before),
@@ -29,6 +32,11 @@ export function createReplyQuestions(circus, { store, show, changed }) {
 		);
 		changed();
 	}
+	/** The message with the answers is in the chat before the agent has it, and it can come back. */
+	const isWaiting = ({ question, reply }) =>
+		reply === undefined ||
+		(question.group !== undefined && store.isSending(question.group));
+
 	function drawForm(block, group) {
 		const { box, question } = block;
 		const goto = button(
@@ -84,7 +92,7 @@ export function createReplyQuestions(circus, { store, show, changed }) {
 
 	function paintBlock(block) {
 		const { question, reply } = block;
-		const group = reply === undefined ? question.group : undefined;
+		const group = isWaiting(block) ? question.group : undefined;
 		const waits = group && !store.isCancelled(group);
 		const mode = waits
 			? `form ${group.questions.length} ${group.questions.at(-1) === question}`
@@ -95,6 +103,7 @@ export function createReplyQuestions(circus, { store, show, changed }) {
 		}
 		if (waits) {
 			block.form.paint();
+			block.form.box.inert = store.isSending(group);
 			paintEnd(block.end, group);
 		}
 	}
@@ -104,7 +113,7 @@ export function createReplyQuestions(circus, { store, show, changed }) {
 		group(send) {
 			blocks = blocks.filter(({ box }) => box.isConnected);
 			const questions = blocks
-				.filter(({ reply }) => reply === undefined)
+				.filter(isWaiting)
 				.map(({ question }) => question);
 			if (questions.length === 0) {
 				return;

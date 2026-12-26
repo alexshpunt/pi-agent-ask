@@ -86,18 +86,15 @@ export default function askUser(circus) {
 			}))
 		);
 	async function respond(requestId, response) {
-		const outcome = new Promise((resolve, reject) => {
-			outcomes.push({ requestId, resolve });
-			outcomes.at(-1).reject = reject;
-		});
-		const own = outcomes.at(-1);
+		const { promise, resolve, reject } = Promise.withResolvers();
+		outcomes.push({ requestId, resolve });
 		await chat.send("ask:answer", { requestId, response });
 		setTimeout(
-			own.reject,
+			reject,
 			OUTCOME_MS,
 			new Error("The agent did not take the answer. Send it again.")
 		);
-		await outcome;
+		await promise;
 	}
 
 	function drawRequests(box) {
