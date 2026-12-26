@@ -66,14 +66,36 @@ test("a failure keeps the answers and says why, and the next try sends them", as
 	);
 	store.pick(place, 0);
 	await store.send([group]);
-	assert.equal(store.faults.get("g1"), "No connection");
+	assert.equal(store.faults.get("g1").message, "No connection");
 	assert.equal(store.isSending(group), false);
 	assert.deepEqual(store.answerOf(place).picked, ["host"]);
 
 	failure = undefined;
-	await store.send([group]);
+	await store.retry([group]);
 	assert.equal(store.faults.size, 0);
 	assert.deepEqual(store.answerOf(place).picked, []);
+});
+
+test("the next try after a failed cancel cancels, and an answer after it can be sent", async () => {
+	const { group, store } = setUp();
+	const acts: string[] = [];
+	const cancel = () => {
+		acts.push("cancel");
+		return Promise.reject(new Error("No connection"));
+	};
+	const asked = { ...group, cancel };
+	store.setGroups([asked]);
+	await store.cancel(asked);
+	assert.equal(
+		store.faults.get("g1").title,
+		"The questions were not cancelled"
+	);
+	await store.retry([asked]);
+	assert.deepEqual(acts, ["cancel", "cancel"]);
+
+	store.pick(place, 0);
+	assert.equal(store.faults.size, 0);
+	assert.deepEqual(store.ready(), [asked]);
 });
 
 test("cancelled questions of the text come back with their answers", async () => {

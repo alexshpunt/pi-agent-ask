@@ -109,11 +109,11 @@ export function chooseByKey(
 }
 
 /** The answers stay in the form. */
-export function createFault(message, retry) {
+export function createFault({ title, message }, retry) {
 	const fault = create(
 		"div",
 		{ className: "launch-error" },
-		create("strong", { textContent: "The answers were not sent" }),
+		create("strong", { textContent: title }),
 		create("span", { textContent: message }),
 		button("minibtn", "Try again", retry)
 	);

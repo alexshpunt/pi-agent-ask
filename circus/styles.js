@@ -24,6 +24,7 @@ export const styles = `
 .ask-list .ask-options+.ask-group {margin-top:20px}
 .ask-end {flex:none;padding:8px 12px 12px}
 .ask-end .launch-error {margin:0}
+.ask-end .launch-error+.ask-actions {margin-top:12px}
 .reply-block .ask~* .ask-actions {margin-top:12px}
 .reply-block .launch-error {margin:12px 0}
 .ask-call.view-row {width:100%;margin-bottom:8px}

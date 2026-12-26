@@ -80,21 +80,21 @@ export function createTab(circus, store) {
 		const waiting = store.waiting();
 		const isSending = waiting.some(store.isSending);
 		const failed = waiting.filter(({ id }) => store.faults.has(id));
-		const ready = store.ready();
-		end.hidden = current !== ALL || !(ready.length > 0 || isSending);
-		if (end.hidden) {
-			return;
-		}
+		const ready = store.ready().filter((group) => !failed.includes(group));
+		const parts = [];
 		if (failed.length > 0 && !isSending) {
-			const message = store.faults.get(failed[0].id);
-			end.replaceChildren(createFault(message, () => store.send(ready)));
-			return;
+			const fault = store.faults.get(failed[0].id);
+			parts.push(createFault(fault, () => store.retry(failed)));
 		}
-		const number = ready.reduce((sum, group) => sum + store.count(group), 0);
-		const text = isSending ? "Sending…" : `Send ${count(number, "answer")}`;
-		const send = button("mainbtn", text, () => store.send(ready));
-		send.disabled = isSending;
-		end.replaceChildren(create("div", { className: "ask-actions" }, send));
+		if (ready.length > 0 || isSending) {
+			const number = ready.reduce((sum, group) => sum + store.count(group), 0);
+			const text = isSending ? "Sending…" : `Send ${count(number, "answer")}`;
+			const send = button("mainbtn", text, () => store.send(ready));
+			send.disabled = isSending;
+			parts.push(create("div", { className: "ask-actions" }, send));
+		}
+		end.hidden = current !== ALL || parts.length === 0;
+		end.replaceChildren(...parts);
 	}
 	function drawQuestion(question) {
 		form = createForm(question, { kit, store, actions: [next] });
@@ -139,13 +139,13 @@ export function createTab(circus, store) {
 					...group.questions.map((question) => {
 						number += 1;
 						const answer = store.answerOf(question);
-						const open = isAnswered(answer) ? "tick" : String(number);
+						const mark = isAnswered(answer) ? "tick" : String(number);
 						const row = button("view-row ask-row", "", () =>
 							show(question.key)
 						);
 						row.disabled = isSending;
 						row.append(
-							leadOf(kit, answer.skip ? "–" : open),
+							leadOf(kit, answer.skip ? "–" : mark),
 							create("span", { textContent: question.prompt }),
 							create("small", { textContent: store.describe(question) })
 						);
@@ -220,7 +220,7 @@ export function createTab(circus, store) {
 			return;
 		}
 		// An option keeps the focus after a click, and Enter must not take the choice back.
-		const hasOwnEnter = target.closest("button:not([role]),.sash");
+		const hasOwnEnter = target.closest("a,button:not([role]),.sash");
 		if (key === "Enter" && !event.shiftKey && !hasOwnEnter) {
 			event.preventDefault();
 			forward();

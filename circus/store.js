@@ -1,11 +1,19 @@
 import { answerWords, emptyAnswer, isAnswered } from "./questions.js";
 
+/** What the user reads when an act of a group fails. */
+const FAILURES = {
+	send: "The answers were not sent",
+	cancel: "The questions were not cancelled",
+};
+
 /**
  * The answers that are not sent. A group is one request of the tool or all questions of one answer of the agent:
- * { id, title, questions, send(answers) }. A question has a key, which also finds its answer after a restart.
+ * { id, title, questions, send(answers), cancel() }. Without cancel() nobody waits for the outcome, so only the form goes.
+ * A question has a key, which also finds its answer after a restart.
  */
 export function createStore(circus, changed) {
 	const sending = new Set();
+	// What failed, by the ID of the group: { act, title, message }.
 	const faults = new Map();
 	let answers = {};
 	let cancelled = [];
@@ -47,6 +55,9 @@ export function createStore(circus, changed) {
 	}
 	function change(question, part) {
 		answers[question.key] = { ...answerOf(question), ...part };
+		// Who answers after a failure wants to send, also if the failure was of Cancel.
+		const group = groups.find(({ questions }) => questions.includes(question));
+		faults.delete(group?.id);
 		save();
 	}
 	read();
@@ -57,12 +68,16 @@ export function createStore(circus, changed) {
 		faults.delete(group.id);
 		changed();
 		try {
-			await act(group.questions.map(answerOf));
+			await group[act](group.questions.map(answerOf));
 			for (const { key } of group.questions) {
 				delete answers[key];
 			}
 		} catch (error) {
-			faults.set(group.id, error.message);
+			faults.set(group.id, {
+				act,
+				title: FAILURES[act],
+				message: error.message,
+			});
 		}
 		sending.delete(group.id);
 		save();
@@ -114,7 +129,7 @@ export function createStore(circus, changed) {
 		skip: (question) => change(question, { skip: !answerOf(question).skip }),
 		async cancel(group) {
 			if (group.cancel) {
-				await run(group, group.cancel);
+				await run(group, "cancel");
 			} else {
 				cancelled = [...cancelled, group.id];
 				save();
@@ -126,7 +141,12 @@ export function createStore(circus, changed) {
 		},
 		async send(some) {
 			for (const group of some) {
-				await run(group, group.send);
+				await run(group, "send");
+			}
+		},
+		async retry(some) {
+			for (const group of some) {
+				await run(group, faults.get(group.id).act);
 			}
 		},
 	};

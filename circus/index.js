@@ -1,6 +1,5 @@
 import { button, count, create, drawing } from "./dom.js";
 import {
-	buildMessage,
 	buildResponse,
 	COMPLETION,
 	findOpenRequests,
@@ -115,7 +114,7 @@ export default function askUser(circus) {
 			if (store.isSending(group)) {
 				facts = "Sending…";
 			} else if (store.faults.has(group.id)) {
-				facts = "Not sent";
+				facts = "Failed";
 			}
 			row.append(
 				drawing(kit.icon("prompt")),
@@ -130,9 +129,7 @@ export default function askUser(circus) {
 		if (!isReady) {
 			return;
 		}
-		const inText = reply.group((questions, answers) =>
-			chat.write(buildMessage(questions, answers))
-		);
+		const inText = reply.group();
 		store.setGroups([...(inText ? [inText] : []), ...readRequests()]);
 		view.update();
 		reply.paint();
