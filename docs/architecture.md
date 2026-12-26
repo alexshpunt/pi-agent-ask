@@ -44,6 +44,10 @@ The codebase is split so the implementation reads through file boundaries and na
 - `src/inbox-mapping.ts`, `src/inbox-reply.ts`, `src/inbox-response.ts` — question block mapping, best-effort reply comment extraction, structured answer and image conversion
 - `src/extension-ask.ts` — `pi-agent-ask:enqueue` handshake that lets another extension queue a background form with an owner, and the `pi-agent-ask:answered` event the queue emits before delivering any background answer
 - `src/external-ui.ts` — per-call external UI negotiation and foreground wait, using the same input lock, remote validation, and result serialization
+- `src/circus-forms.ts` — the half of the Circus form that runs in Pi: the switch, the answers from the window, and the answer to a question whose Pi stopped; the window reads the questions from the journal itself
+- `src/process-end.ts` — tells the end of the Pi process from a stop by the user, because Pi aborts the turn in both cases
+- `circus/` — the half of the Circus form that runs in its window, without a build: `index.js` connects the parts and the requests of the tool, `reply.js` draws the questions in the text of the agent, `tab.js` draws the tab, `form.js` draws one question, `store.js` keeps the answers that are not sent, `questions.js` holds the logic without a page
+- `skills/ask-in-text/` — tells an agent how to ask in its text; `parseQuestion` in `circus/questions.js` reads the same syntax
 - `src/gui-queue.ts` — the presenter interface through which the background queue shows its forms in the GUI (present, put aside, withdraw), so `background-ask.ts` never depends on the socket bridge
 - `src/gui-bridge.ts` — private socket bridge to the Herdr GUI v2 broker: offers the `stereo-gui-v2` external provider while connected, relays flows, revisioned drafts, paged context and operation-id-deduplicated submit and cancel through the remote submit path, plus the queue surface order, the background mark, the `aside` state and the idempotent `queue` operation (inert without the broker's environment variables)
 - `src/schema.ts` — TypeBox schema

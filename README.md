@@ -58,6 +58,22 @@ If Plannotator is installed and its Inbox is on, each form also appears in the l
 
 On Review, highlight Submit or Cancel and press `n` to add a text comment. Enter saves it; then confirm the action. A commented cancellation reaches the agent as a cancellation, not approval.
 
+In Circus, a GUI for agents, a row above the message field opens the questions in the side panel. Each question stands below its context, and you can drag the line between them. Choose with the keys 1–9, mark a question as not needed with 0, and go on with Enter. A text or a picture next to a chosen option goes to the agent as a note. The last page lists all answers, and one button sends them.
+
+An agent can also ask in the text of its answer. This needs no tool, so it works with every agent in Circus:
+
+````md
+```question
+Where do we keep the drafts?
+- In the host | one place for all windows (recommended)
+- In the page | as now
+```
+````
+
+With `- [ ] In the host` the user can choose several options. Without options the user types the answer. Your answers go to the agent as your next message. The skill `ask-in-text` tells an agent about these blocks. Pi loads it with this package. For another agent, copy [its folder](skills/ask-in-text) to the skills of that agent.
+
+An open question stays after you close the window, and your answer starts an agent that sleeps. Settings → Extensions turns the form off; the agent then asks in an ordinary message.
+
 The agent can call `wait_for_answers` to wait for your answers. Hiding the panel or sending a normal message releases that wait without cancelling the questions.
 
 Want the agent to stay available instead of waiting? Run `/ask-mode` and opt into Background-only, globally or for a trusted project. Every question then uses the queue, and the agent has no wait tool. Changing the mode after the first model request asks for confirmation because changing tools can invalidate the prompt cache. See [question modes](docs/configuration.md#question-mode).

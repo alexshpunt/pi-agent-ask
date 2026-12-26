@@ -342,7 +342,18 @@ Dirty dismiss:
 
 The rich ask flow uses `ctx.ui.custom()` and opens only in TUI mode. A non-TUI foreground `ask_user` can instead wait for an explicitly connected external UI supplied by a trusted extension in the same Pi process. The bridge must check that its UI is connected and supported before offering it; environment variables alone are not a connection.
 
-Without a supported connection, print, JSON, RPC, and other non-TUI calls keep the `Needs user input: ask_user requires interactive TUI mode.` message and cancelled result. A non-TUI background call keeps that fallback too, unless the Herdr GUI v2 bridge is connected: then the call is queued like a TUI background ask and its form is presented in the GUI (see "GUI background queue" below).
+Without a supported connection, print, JSON, RPC, and other non-TUI calls keep the `Needs user input: ask_user requires interactive TUI mode.` message and cancelled result. A non-TUI background call keeps that fallback too, unless the Herdr GUI v2 bridge is connected or the form of Circus is on: then the call is queued like a TUI background ask and its form is presented in the GUI (see "Circus" and "GUI background queue" below).
+
+### Circus
+
+Circus shows the form in its window through the `circus` key in `package.json` and switches it with the event `circus:switch` `{ name: "ask-user", on }`. Before the first such event, nothing changes for a non-TUI call.
+
+- The window reads the open questions from the journal: an `ask:history-request` without an `ask:history-completed`. So a question stays open while Pi does not run.
+- An answer comes as `circus:data` with `{ name: "ask-user", type: "ask:answer", data: { requestId, response } }`. `response` is a [remote response](remote-events.md). An answer that does not fit the question leaves it open and shows an error.
+- All open questions are in view together. A question does not wait for the one before it.
+- When Pi ends while a blocking question waits, the question stays open. Its answer goes to the next Pi of the session as a user message, as in [Interrupted ask resume](#interrupted-ask-resume). A stop by the user cancels the question.
+- When the form goes off, a waiting or working agent gets each open question back, with the fallback message, and goes on. An idle agent is not woken, and its questions stay open until the form returns.
+- A message of the user releases a running `wait_for_answers` as `user_message`.
 
 ### GUI background queue
 

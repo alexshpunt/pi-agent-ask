@@ -1,5 +1,6 @@
 # Unreleased
 
+- Answer `ask_user` questions in the side panel of Circus, next to their full context. An agent can also ask in the text of its answer with a `question` block; the skill `ask-in-text` tells it how. The answer reaches the agent while it works, waits or sleeps. When the form is off in the settings of Circus, `ask_user` tells the agent at once to ask by hand.
 - Mirror `ask_user` questions, blocking and background, into the local Plannotator Inbox when it is turned on; the first answer, from the Inbox or the terminal, wins and closes the other.
 - Keep cards and drafts across reload, recover pending questions after restart, and withdraw cards for closed or sleeping agents.
 - The mirror currently requires Linux process identity, including on WSL; it stays off when it cannot verify process liveness.

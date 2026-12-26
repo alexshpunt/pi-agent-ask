@@ -186,7 +186,7 @@ function formatValidationError(issues: AskValidationIssue[]): string {
 	].join("\n");
 }
 
-function formatNonInteractiveMessage(
+export function formatNonInteractiveMessage(
 	state: ReturnType<typeof createInitialState>
 ): string {
 	const lines = [

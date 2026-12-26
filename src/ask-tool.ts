@@ -25,7 +25,12 @@ import {
 	type FileContextSources,
 	resolveContextFiles,
 } from "./context-files.ts";
-import { connectExternalAskUi, runExternalAskFlow } from "./external-ui.ts";
+import {
+	connectExternalAskUi,
+	ExternalAskLeft,
+	ExternalAskUnavailable,
+	runExternalAskFlow,
+} from "./external-ui.ts";
 import { reserveUserWait } from "./herdr-wait-state.ts";
 import { runInboxForeground } from "./inbox-foreground.ts";
 import type { InboxMirror } from "./inbox-mirror.ts";
@@ -90,18 +95,25 @@ async function executeNonTuiAsk(
 	if (!(provider && runtime)) {
 		return nonInteractiveResponse(state);
 	}
-	const result = await runExternalAskFlow({
-		provider,
-		runtime,
-		state,
-		contextSources,
-		toolCallId,
-		signal,
-	});
-	if (result.cancelled) {
-		ctx.abort();
+	try {
+		const result = await runExternalAskFlow({
+			provider,
+			runtime,
+			state,
+			contextSources,
+			toolCallId,
+			signal,
+		});
+		if (result.cancelled) {
+			ctx.abort();
+		}
+		return successfulResponse(result);
+	} catch (error) {
+		if (error instanceof ExternalAskUnavailable) {
+			return nonInteractiveResponse(state);
+		}
+		throw error;
 	}
-	return successfulResponse(result);
 }
 
 interface PreparedAsk {
@@ -227,6 +239,9 @@ async function executeValidatedAsk(
 			inbox
 		);
 	} catch (error) {
+		if (error instanceof ExternalAskLeft) {
+			throw error;
+		}
 		appendAskHistoryCompletion(pi, {
 			requestId,
 			error: error instanceof Error ? error.message : String(error),
