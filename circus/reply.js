@@ -1,0 +1,129 @@
+import { button, count, create, drawing } from "./dom.js";
+import { chooseByKey, createFault, createForm } from "./form.js";
+import { contextOf, findAnswer, parseQuestion } from "./questions.js";
+
+/**
+ * Questions in the text of the agent: \`\`\`question. They wait until the next message of the user, which also has the
+ * answers. So nothing is stored, and it works with every agent.
+ */
+export function createReplyQuestions(circus, { store, show, changed }) {
+	const { kit } = circus;
+	let blocks = [];
+	circus.addBlock("question", draw);
+
+	function draw(box, { source, before, reply }) {
+		blocks = blocks.filter(
+			(block) => block.box !== box && block.box.isConnected
+		);
+		const question = {
+			key: `text:${source}`,
+			context: contextOf(before),
+			...parseQuestion(source),
+		};
+		blocks.push({ box, question, reply });
+		blocks.sort((one, other) =>
+			one.box.compareDocumentPosition(other.box) ===
+			Node.DOCUMENT_POSITION_FOLLOWING
+				? -1
+				: 1
+		);
+		changed();
+	}
+	function drawForm(block, group) {
+		const { box, question } = block;
+		const goto = button(
+			"iconbtn",
+			"",
+			() => show(question.key),
+			"Go to Questions"
+		);
+		goto.append(drawing(kit.goto));
+		block.form = createForm(question, {
+			kit,
+			store,
+			aside: [goto],
+			actions: [],
+		});
+		block.end = create("div");
+		box.onkeydown = (event) => {
+			if (event.target.tagName !== "TEXTAREA") {
+				chooseByKey(question, store, event);
+			}
+		};
+		const isLast = group.questions.at(-1) === question;
+		box.replaceChildren(block.form.box, ...(isLast ? [block.end] : []));
+	}
+	function drawAnswer({ box, question, reply }, group) {
+		const answer =
+			reply === undefined ? "Cancelled" : findAnswer(question, reply);
+		const text = create("div", { className: "md" });
+		text.innerHTML = kit.markdown(answer ?? "No answer");
+		box.replaceChildren(
+			create("p", {}, create("strong", { textContent: question.prompt })),
+			text
+		);
+		if (group && group.questions.at(-1) === question) {
+			box.append(button("minibtn", "Answer anyway", () => store.reopen(group)));
+		}
+	}
+	function paintEnd(end, group) {
+		const fault = store.faults.get(group.id);
+		if (fault) {
+			end.replaceChildren(createFault(fault, () => store.send([group])));
+			return;
+		}
+		const isSending = store.isSending(group);
+		const number = store.count(group);
+		const text = number ? `Send ${count(number, "answer")}` : "Send answers";
+		const send = button("mainbtn", isSending ? "Sending…" : text, () =>
+			store.send([group])
+		);
+		send.disabled = isSending || number === 0;
+		end.replaceChildren(create("div", { className: "ask-actions" }, send));
+	}
+
+	function paintBlock(block) {
+		const { question, reply } = block;
+		const group = reply === undefined ? question.group : undefined;
+		const waits = group && !store.isCancelled(group);
+		const mode = waits
+			? `form ${group.questions.length} ${group.questions.at(-1) === question}`
+			: `answer ${reply}`;
+		if (block.mode !== mode) {
+			block.mode = mode;
+			(waits ? drawForm : drawAnswer)(block, group);
+		}
+		if (waits) {
+			block.form.paint();
+			paintEnd(block.end, group);
+		}
+	}
+
+	return {
+		/** The questions of the last answer as one group, or undefined. */
+		group(send) {
+			blocks = blocks.filter(({ box }) => box.isConnected);
+			const questions = blocks
+				.filter(({ reply }) => reply === undefined)
+				.map(({ question }) => question);
+			if (questions.length === 0) {
+				return;
+			}
+			const group = {
+				id: questions[0].key,
+				title: "Questions in the chat",
+				questions,
+				send: (answers) => send(questions, answers),
+			};
+			for (const question of questions) {
+				question.group = group;
+			}
+			return group;
+		},
+		paint() {
+			for (const block of blocks) {
+				paintBlock(block);
+			}
+		},
+	};
+}

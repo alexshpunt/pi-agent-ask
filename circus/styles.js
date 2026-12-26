@@ -1,29 +1,30 @@
-/** The card, its buttons and the colors come from Circus. One form scrolls its questions, several scroll together. */
+/** Only the layout. Every plate, color, icon, field and button has the styles of Circus. */
 export const styles = `
-.ask-user-forms {max-height:70vh;margin:-6px -6px 2px;padding:6px 6px 0;overflow-y:auto;overscroll-behavior:contain}
-.ask-user {grid-template-rows:auto minmax(0,1fr) auto}
-.ask-user-seen {animation:none}
-.ask-user fieldset {min-width:0;margin:0;padding:0;border:0}
-.ask-user-note {color:var(--ink-secondary)}
-.ask-user-questions {display:grid;gap:20px}
-.ask-user:only-child .ask-user-questions {max-height:56vh;margin:-4px;padding:4px;overflow-y:auto;overscroll-behavior:contain}
-.ask-user-questions fieldset {display:grid;gap:8px}
-.ask-user-questions legend {margin-bottom:8px;padding:0;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
-.ask-user-questions pre {max-height:200px}
-.ask-user-options {display:grid;gap:2px;margin-inline:-8px}
-.ask-user-options label {display:grid;grid-template-columns:16px minmax(0,1fr);gap:0 10px;padding:6px 8px;border-radius:6px;cursor:pointer}
-.ask-user-options label:hover {background:var(--hover)}
-.ask-user-options input {width:16px;height:16px;margin:1.5px 0 0;accent-color:var(--chosen-ink);cursor:pointer}
-.ask-user-options span {white-space:pre-wrap;overflow-wrap:anywhere}
-.ask-user-options .ask-user-note {grid-column:2}
-.ask-user textarea {
-  display:block;width:100%;max-height:30vh;margin:0;padding:8px;border:0;border-radius:6px;resize:none;field-sizing:content;
-  background:var(--sunken-fill);box-shadow:var(--sunken-edge);color:inherit;font:inherit;outline:none;
-}
-.ask-user textarea::placeholder {color:var(--ink-secondary)}
-.ask-user :is(input,textarea,button):focus-visible {outline:2px solid var(--row-focus);outline-offset:-1px}
-.ask-user :is(fieldset,button):disabled {opacity:.6}
-.ask-user :disabled,.ask-user fieldset:disabled label {cursor:default}
-.ask-user [role=alert] {color:var(--err);overflow-wrap:anywhere}
-.ask-user [role=alert]:empty {display:none}
+.ask-user-tab {outline:none}
+.ask-user-tab .ask-steps {display:flex;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.ask-user-tab .ask-steps button {flex:none}
+.ask-context .md {margin:0}
+.ask-context .md svg {display:block;max-width:100%;height:auto}
+.ask-answer {padding:8px}
+.ask-user-tab>.ask-answer {overflow:auto}
+.ask-answer .ask,.reply-block .ask {margin:0}
+.ask-user-tab .ask,.reply-block .ask {animation:none}
+.ask-head {display:flex;align-items:flex-start;gap:8px}
+.ask-head strong {flex:1;min-width:0;white-space:pre-line}
+.ask-head .iconbtn {margin:-4px -6px -4px 0}
+.ask-options {display:grid;gap:6px}
+.ask-row.view-row {width:100%;height:auto;min-height:36px;padding-block:7px}
+.ask-row.view-row span:not(.ico) {white-space:normal;overflow-wrap:anywhere}
+.ask-row.view-row small {flex:0 1 auto;max-width:60%;text-align:right;overflow-wrap:anywhere}
+.ask-row.view-row .ask-key {flex:none;width:16px;text-align:center}
+.ask-list {flex:1;min-height:0;overflow:auto;padding:8px 12px 16px}
+.ask-group {display:flex;align-items:center;gap:8px;min-height:32px;margin:8px 0 6px}
+.ask-group strong {flex:1;min-width:0;font-weight:600}
+:is(.ask-head,.ask-group) small {color:var(--ink-secondary);font-size:12px}
+.ask-list .ask-options+.ask-group {margin-top:20px}
+.ask-end {flex:none;padding:8px 12px 12px}
+.ask-end .launch-error {margin:0}
+.reply-block .ask~* .ask-actions {margin-top:12px}
+.reply-block .launch-error {margin:12px 0}
+.ask-call.view-row {width:100%;margin-bottom:8px}
 `;

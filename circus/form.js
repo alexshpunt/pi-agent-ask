@@ -1,186 +1,122 @@
-import { buildResponse, isAnswered } from "./questions.js";
+import { button, create, drawing } from "./dom.js";
 
-export function create(tag, properties = {}, ...children) {
-	const element = Object.assign(document.createElement(tag), properties);
-	element.append(...children.filter(Boolean));
-	return element;
+/** A number, a tick or a dash in front of a row. */
+export const leadOf = (kit, content) =>
+	content === "tick"
+		? drawing(kit.textIcon("tick"))
+		: create("small", { className: "ask-key", textContent: content });
+
+function paintRow(kit, row, isPicked, index) {
+	if (row.getAttribute("aria-checked") !== String(isPicked)) {
+		row.setAttribute("aria-checked", isPicked);
+		row.firstElementChild.replaceWith(
+			leadOf(kit, isPicked ? "tick" : String(index + 1))
+		);
+	}
 }
 
-/**
- * isNew: the form asks for attention. state: { sending, error } of the last answer. send(response) gives the response
- * to the agent.
- */
-export function createForm(request, { isNew, state, send }) {
-	const { sending = false, error = "" } = state;
-	const { requestId, title, background, questions } = request;
-	const parts = questions.map((question, index) =>
-		createQuestion(question, `${requestId}/${index}`)
-	);
-	const alert = create("div", { role: "alert", textContent: error });
-	const submit = create("button", { type: "submit", className: "mainbtn" });
-	const form = create(
-		"form",
-		{ className: isNew ? "ask ask-user" : "ask ask-user ask-user-seen" },
-		createHeader(title, background),
-		create(
-			"fieldset",
-			{ disabled: sending },
-			create(
-				"div",
-				{ className: "ask-user-questions" },
-				...parts.map(({ element }) => element)
-			)
-		),
-		alert,
-		create(
-			"div",
-			{ className: "ask-actions" },
-			submit,
-			create("button", {
-				type: "button",
-				className: "minibtn",
-				textContent: "Dismiss",
-				title: "Tell the agent that you do not answer",
-				disabled: sending,
-				onclick: () => send({ kind: "cancel" }),
-			})
-		)
-	);
-	form.setAttribute("aria-label", title || "The agent asks");
-
-	function paintSubmit() {
-		const count = parts.filter(({ read }) => isAnswered(read())).length;
-		const partly = count > 0 && count < parts.length;
-		submit.disabled = sending;
-		submit.textContent = partly
-			? `Send ${count} of ${parts.length} answers`
-			: "Send";
-		if (sending) {
-			submit.textContent = "Sending…";
-		}
+function placeholderOf({ skip, picked }, hasOptions) {
+	if (skip) {
+		return "Why not (optional)…";
 	}
-	function sendAnswer() {
-		const filled = parts.map(({ read }) => read());
-		if (filled.some(isAnswered)) {
-			send(buildResponse(request, filled));
-			return;
-		}
-		alert.textContent = "Choose an option or write an answer.";
+	if (picked.length > 0) {
+		return "Add a note…";
 	}
-	// Enter goes to the next question without an answer. It sends when there is none.
-	function goOn() {
-		const next = parts.find(({ read }) => !isAnswered(read()));
-		if (next && parts.length > 1) {
-			next.focus();
-		} else {
-			sendAnswer();
-		}
-	}
-	form.addEventListener("input", ({ isTrusted }) => {
-		// Circus also sends this event when it puts back what the user typed.
-		if (isTrusted) {
-			alert.textContent = "";
-		}
-		paintSubmit();
-	});
-	form.addEventListener("submit", (event) => {
-		event.preventDefault();
-		sendAnswer();
-	});
-	form.addEventListener("keydown", (event) => {
-		// Tab and Escape have another meaning for the chat.
-		if (event.key === "Tab" || event.key === "Escape") {
-			event.stopPropagation();
-		}
-		if (event.key === "Escape") {
-			document.activeElement.blur();
-		}
-		if (isEnter(event)) {
-			event.preventDefault();
-			goOn();
-		}
-	});
-	paintSubmit();
-	return form;
+	return hasOptions ? "Or your own answer…" : "Your answer…";
 }
 
-function createHeader(title, background) {
-	if (!(title || background)) {
-		return;
-	}
-	return create(
+/** One question with its options and the field for an own answer. aside: next to the question. actions: below the field. */
+export function createForm(question, { kit, store, aside = [], actions }) {
+	const { prompt, multi, options } = question;
+	const rows = options.map(
+		({ value, label, description, recommended }, index) => {
+			const facts = [description, recommended && "Recommended"];
+			const row = button("view-row ask-row", "", () =>
+				store.pick(question, index)
+			);
+			row.setAttribute("role", multi ? "checkbox" : "radio");
+			row.append(
+				leadOf(kit, String(index + 1)),
+				create("span", { textContent: label }),
+				create("small", { textContent: facts.filter(Boolean).join(" · ") })
+			);
+			return { row, value, index };
+		}
+	);
+	const list = create(
 		"div",
-		{},
-		title && create("strong", { textContent: title }),
-		background &&
-			create("div", {
-				className: "ask-user-note",
-				textContent: "The agent works on while you decide.",
-			})
+		{ className: "ask-options" },
+		...rows.map(({ row }) => row)
 	);
+	list.setAttribute("role", multi ? "group" : "radiogroup");
+	const field = kit.answerField((change) => store.change(question, change));
+	const head = create(
+		"div",
+		{ className: "ask-head" },
+		create("strong", { textContent: prompt }),
+		...(multi ? [create("small", { textContent: "Choose any" })] : []),
+		...aside
+	);
+	const skip = button(
+		"minibtn",
+		"Not needed",
+		() => store.skip(question),
+		"Not needed (0)"
+	);
+	const box = create(
+		"section",
+		{ className: "ask" },
+		head,
+		...(rows.length > 0 ? [list] : []),
+		field.element,
+		create("div", { className: "ask-actions" }, ...actions, skip)
+	);
+
+	function paint() {
+		const answer = store.answerOf(question);
+		for (const { row, value, index } of rows) {
+			paintRow(kit, row, answer.picked.includes(value), index);
+		}
+		skip.setAttribute("aria-pressed", answer.skip);
+		field.paint({
+			text: answer.text,
+			files: answer.files,
+			placeholder: placeholderOf(answer, rows.length > 0),
+		});
+	}
+	paint();
+	return { box, paint, focus: field.focus };
 }
 
-/** Shift+Enter starts a new line, and a button has its own Enter. */
-const isEnter = ({ key, shiftKey, isComposing, target }) =>
-	key === "Enter" && !shiftKey && !isComposing && target.tagName !== "BUTTON";
-
-/** Circus keeps what the user put into a field with a name. */
-function createQuestion({ prompt, context, type, options }, name) {
-	const text = create("textarea", {
-		name: `${name}/text`,
-		rows: 1,
-		placeholder: options.length
-			? "Your own answer, or a note to your choice…"
-			: "Your answer…",
-	});
-	text.setAttribute("aria-label", `Answer to: ${prompt}`);
-	const choices = options.map((_option, index) =>
-		create("input", {
-			type: type === "multi" ? "checkbox" : "radio",
-			name,
-			value: String(index),
-		})
-	);
-	const element = create(
-		"fieldset",
-		{},
-		create("legend", { textContent: prompt }),
-		context && create("pre", { textContent: context }),
-		options.length > 0 &&
-			create(
-				"div",
-				{ className: "ask-user-options" },
-				...options.map((option, index) => createOption(option, choices[index]))
-			),
-		text
-	);
-	return {
-		element,
-		focus: () => (choices[0] ?? text).focus(),
-		read: () => ({
-			values: options
-				.filter((_, index) => choices[index].checked)
-				.map(({ value }) => value),
-			text: text.value,
-		}),
-	};
+/** Chooses with 1–9 and 0. Returns whether the key did something. */
+export function chooseByKey(
+	question,
+	store,
+	{ key, ctrlKey, altKey, metaKey }
+) {
+	if (ctrlKey || altKey || metaKey) {
+		return false;
+	}
+	if (key === "0") {
+		store.skip(question);
+		return true;
+	}
+	if (!question.options[key - 1]) {
+		return false;
+	}
+	store.pick(question, key - 1);
+	return true;
 }
 
-function createOption({ label, description, recommended }, choice) {
-	return create(
-		"label",
-		{},
-		choice,
-		create(
-			"span",
-			{ textContent: label },
-			recommended &&
-				create("span", {
-					className: "ask-user-note",
-					textContent: " · recommended",
-				})
-		),
-		description &&
-			create("span", { className: "ask-user-note", textContent: description })
+/** The answers stay in the form. */
+export function createFault(message, retry) {
+	const fault = create(
+		"div",
+		{ className: "launch-error" },
+		create("strong", { textContent: "The answers were not sent" }),
+		create("span", { textContent: message }),
+		button("minibtn", "Try again", retry)
 	);
+	fault.setAttribute("role", "alert");
+	return fault;
 }

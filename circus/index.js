@@ -1,76 +1,145 @@
-import { create, createForm } from "./form.js";
-import { COMPLETION, findOpenRequests, REQUEST } from "./questions.js";
+import { button, count, create, drawing } from "./dom.js";
+import {
+	buildMessage,
+	buildResponse,
+	COMPLETION,
+	findOpenRequests,
+	REQUEST,
+} from "./questions.js";
+import { createReplyQuestions } from "./reply.js";
+import { createStore } from "./store.js";
 import { styles } from "./styles.js";
+import { createTab } from "./tab.js";
 
 /** The agent has the answer at once. If its outcome is not in the session after this time, the agent refused it. */
 const OUTCOME_MS = 10_000;
 
-/** Shows a form above the message field for each open question of `ask_user`. */
+/** Shows the questions of `ask_user` and those in the text of the agent, in the chat and in a tab of the side panel. */
 // biome-ignore lint/style/noDefaultExport: Circus calls the default export.
 export default function askUser(circus) {
-	// What happens with the answer of a request: { sending, error }.
-	const states = new Map();
-	const seen = new Set();
-	let shown;
-	const view = circus.addView("end-of-chat", draw);
+	const { chat, kit } = circus;
+	// Requests that wait for their outcome: { requestId, resolve }.
+	let outcomes = [];
+	let requests = new Map();
+	let isReady = false;
+	const store = createStore(circus, update);
+	const tab = createTab(circus, store);
+	const reply = createReplyQuestions(circus, {
+		store,
+		show: tab.show,
+		changed: update,
+	});
+	const view = circus.addView("end-of-chat", drawRequests);
+	isReady = true;
 	circus.on("entries", update);
-
-	function findOpen() {
-		return findOpenRequests(
-			circus.chat.entries(REQUEST),
-			circus.chat.entries(COMPLETION)
-		);
-	}
-	function describe(open) {
-		return JSON.stringify(
-			open.map(({ requestId }) => [requestId, states.get(requestId)])
-		);
-	}
-	// A new form asks for attention, so the view draws again only for a change that the user can see.
-	function update() {
-		if (describe(findOpen()) !== shown) {
-			view.update();
-		}
-	}
-	function draw(box) {
-		const open = findOpen();
-		shown = describe(open);
-		if (!open.length) {
-			return;
-		}
-		const forms = create("div", { className: "ask-user-forms" });
-		box.append(create("style", { textContent: styles }), forms);
-		for (const request of open) {
-			const { requestId } = request;
-			forms.append(
-				createForm(request, {
-					isNew: !seen.has(requestId),
-					state: states.get(requestId) ?? {},
-					send: (response) => send(requestId, response),
-				})
-			);
-			seen.add(requestId);
-		}
-	}
-	function setState(requestId, state) {
-		states.set(requestId, state);
+	circus.on("draft", () => {
+		store.read();
 		update();
+	});
+	update();
+
+	/** The same objects for the same request, so that a form stays as it is. */
+	function readRequests() {
+		const completions = chat.entries(COMPLETION);
+		const done = new Set(completions.map(({ requestId }) => requestId));
+		outcomes = outcomes.filter(({ requestId, resolve }) => {
+			if (done.has(requestId)) {
+				resolve();
+			}
+			return !done.has(requestId);
+		});
+		const open = findOpenRequests(chat.entries(REQUEST), completions);
+		requests = new Map(
+			open.map((request) => [
+				request.requestId,
+				requests.get(request.requestId) ?? createGroup(request),
+			])
+		);
+		return [...requests.values()];
 	}
-	async function send(requestId, response) {
-		const sending = { sending: true };
-		setState(requestId, sending);
-		try {
-			await circus.chat.send("ask:answer", { requestId, response });
-		} catch (error) {
-			setState(requestId, { error: `Not sent: ${error.message}` });
+	function createGroup({ requestId, title, questions }) {
+		const group = {
+			id: requestId,
+			title: title ?? "Questions of the agent",
+			send: async (answers) =>
+				respond(requestId, buildResponse(questions, await readFiles(answers))),
+			cancel: () => respond(requestId, { kind: "cancel" }),
+		};
+		group.questions = questions.map((question) => ({
+			...question,
+			key: `${requestId}/${question.id}`,
+			multi: question.type === "multi",
+			group,
+		}));
+		return group;
+	}
+	const readFiles = (answers) =>
+		Promise.all(
+			answers.map(async (answer) => ({
+				...answer,
+				images: await Promise.all(
+					answer.files.map(async (file) => ({
+						id: crypto.randomUUID(),
+						...(await chat.readPicture(file)),
+					}))
+				),
+			}))
+		);
+	async function respond(requestId, response) {
+		const outcome = new Promise((resolve, reject) => {
+			outcomes.push({ requestId, resolve });
+			outcomes.at(-1).reject = reject;
+		});
+		const own = outcomes.at(-1);
+		await chat.send("ask:answer", { requestId, response });
+		setTimeout(
+			own.reject,
+			OUTCOME_MS,
+			new Error("The agent did not take the answer. Send it again.")
+		);
+		await outcome;
+	}
+
+	function drawRequests(box) {
+		box.append(create("style", { textContent: styles }));
+		for (const group of requests.values()) {
+			const done = store.count(group);
+			const total = group.questions.length;
+			const open = group.questions.find((question) =>
+				store.open().includes(question)
+			);
+			const row = button("view-row ask-call", "", () =>
+				tab.show((open ?? group.questions[0]).key)
+			);
+			row.title = "Go to Questions";
+			let facts = done
+				? `${done} of ${total} answered`
+				: count(total, "question");
+			if (store.isSending(group)) {
+				facts = "Sending…";
+			} else if (store.faults.has(group.id)) {
+				facts = "Not sent";
+			}
+			row.append(
+				drawing(kit.icon("prompt")),
+				create("span", { textContent: group.title }),
+				create("small", { textContent: facts }),
+				drawing(kit.goto)
+			);
+			box.append(row);
+		}
+	}
+	function update() {
+		if (!isReady) {
 			return;
 		}
-		setTimeout(() => {
-			if (states.get(requestId) === sending) {
-				setState(requestId, {
-					error: "The agent did not take the answer. Send it again.",
-				});
-			}
-		}, OUTCOME_MS);
+		const inText = reply.group((questions, answers) =>
+			chat.write(buildMessage(questions, answers))
+		);
+		store.setGroups([...(inText ? [inText] : []), ...readRequests()]);
+		view.update();
+		reply.paint();
+		tab.paint();
+		tab.settle();
 	}
 }
