@@ -5,15 +5,9 @@ export const COMPLETION = "ask:history-completed";
 /** Returns the requests without an outcome. Those that stop the agent go first, then the oldest. */
 export function findOpenRequests(requests, completions) {
 	const completed = new Set(completions.map(({ requestId }) => requestId));
-	const open = new Map();
-	for (const request of requests) {
-		if (!completed.has(request.requestId)) {
-			open.set(request.requestId, request);
-		}
-	}
-	return [...open.values()].sort(
-		(one, other) => Number(one.background) - Number(other.background)
-	);
+	return requests
+		.filter(({ requestId }) => !completed.has(requestId))
+		.sort((one, other) => Number(one.background) - Number(other.background));
 }
 
 /** Whether the user answered with these choices and this text. */

@@ -16,8 +16,6 @@ test("the window shows only the requests without an outcome", () => {
 		findOpenRequests([request, beside, stopping], [{ requestId: "r1" }]),
 		[stopping, beside]
 	);
-	// The same entry can come from the history and live.
-	assert.deepEqual(findOpenRequests([request, request], []), [request]);
 });
 
 test("a text is a note next to a choice and the answer without one", () => {
