@@ -22,6 +22,10 @@ export function createStore(circus, changed) {
 	const answerOf = ({ key }) => answers[key] ?? emptyAnswer();
 	const questionsOf = (some) => some.flatMap(({ questions }) => questions);
 	const isWaiting = ({ id }) => !cancelled.includes(id);
+	/** While one group is on its way, the user can cancel the next one, or its question can end. */
+	const canRun = ({ id }) =>
+		groups.some((group) => group.id === id && isWaiting(group)) &&
+		!sending.has(id);
 	const count = (group) =>
 		group.questions.filter((question) => isAnswered(answerOf(question))).length;
 
@@ -141,12 +145,18 @@ export function createStore(circus, changed) {
 		},
 		async send(some) {
 			for (const group of some) {
-				await run(group, "send");
+				if (canRun(group)) {
+					await run(group, "send");
+				}
 			}
 		},
 		async retry(some) {
 			for (const group of some) {
-				await run(group, faults.get(group.id).act);
+				// A new answer clears the failure, and the user sends it himself.
+				const fault = faults.get(group.id);
+				if (fault && canRun(group)) {
+					await run(group, fault.act);
+				}
 			}
 		},
 	};

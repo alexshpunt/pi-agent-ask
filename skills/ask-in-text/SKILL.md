@@ -18,6 +18,8 @@ Where do we keep the drafts?
 ````
 
 - The lines above the options are the question. Write one question in each block.
+- Give each question its own words. The message with the answers repeats only the question, not its context.
+- Write the question and the options as plain text. Markdown works only above the block.
 - An option is `- Label | description`. Add `(recommended)` at its end if you recommend it.
 - Write `- [ ] Label` for each option when the user can choose several.
 - Without options the user types the answer.

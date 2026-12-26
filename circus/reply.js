@@ -24,7 +24,8 @@ export function createReplyQuestions(circus, { store, show, changed }) {
 			return;
 		}
 		const question = {
-			key: `text:${source}`,
+			// An answer can ask the same under two headings.
+			key: `text:${before.length}:${source}`,
 			context: contextOf(before),
 			...parseQuestion(source),
 		};

@@ -98,6 +98,38 @@ test("the next try after a failed cancel cancels, and an answer after it can be 
 	assert.deepEqual(store.ready(), [asked]);
 });
 
+test("what the user does with a group while another one goes counts", async () => {
+	const { group, store } = setUp(() =>
+		Promise.reject(new Error("No connection"))
+	);
+	const sent: string[] = [];
+	const change = { key: "change", prompt: "What changes?", options: [] };
+	const second = {
+		id: "g2",
+		title: "Names",
+		questions: [change],
+		send: () => {
+			sent.push("g2");
+			return Promise.reject(new Error("No connection"));
+		},
+	};
+	store.setGroups([group, second]);
+	store.pick(place, 0);
+	store.change(change, { text: "nothing" });
+	await store.send([group, second]);
+	assert.deepEqual(sent, ["g2"]);
+
+	const retry = store.retry([group, second]);
+	store.change(change, { text: "the name" });
+	await retry;
+	assert.deepEqual(sent, ["g2"]);
+
+	const send = store.send([group, second]);
+	await store.cancel(second);
+	await send;
+	assert.deepEqual(sent, ["g2"]);
+});
+
 test("cancelled questions of the text come back with their answers", async () => {
 	const { group, store } = setUp();
 	store.pick(place, 0);
