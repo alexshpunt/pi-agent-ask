@@ -27,6 +27,7 @@ import {
 } from "./context-files.ts";
 import {
 	connectExternalAskUi,
+	ExternalAskLeft,
 	ExternalAskUnavailable,
 	runExternalAskFlow,
 } from "./external-ui.ts";
@@ -238,6 +239,9 @@ async function executeValidatedAsk(
 			inbox
 		);
 	} catch (error) {
+		if (error instanceof ExternalAskLeft) {
+			throw error;
+		}
 		appendAskHistoryCompletion(pi, {
 			requestId,
 			error: error instanceof Error ? error.message : String(error),

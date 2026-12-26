@@ -15,6 +15,7 @@ import {
 	PI_ASK_EXTERNAL_UI_EVENT,
 } from "./external-ui.ts";
 import type { GuiQueueListener, GuiQueuePresenter } from "./gui-queue.ts";
+import { type ProcessEnd, ProcessEndWatch } from "./process-end.ts";
 import {
 	applyRemoteAskResponse,
 	parseRemoteResponse,
@@ -56,6 +57,7 @@ class CircusForms implements GuiQueuePresenter {
 	private readonly pi: CircusPi;
 	private readonly remoteAsk: RemoteAskRuntime;
 	private readonly backgroundAsk: BackgroundAskRuntime;
+	private readonly processEnd: ProcessEnd;
 	private context?: ExtensionContext;
 	/** Aborted when the form goes off. Absent while it is off. */
 	private shown?: AbortController;
@@ -65,9 +67,11 @@ class CircusForms implements GuiQueuePresenter {
 	constructor(
 		pi: CircusPi,
 		remoteAsk: RemoteAskRuntime,
-		backgroundAsk: BackgroundAskRuntime
+		backgroundAsk: BackgroundAskRuntime,
+		processEnd: ProcessEnd
 	) {
 		this.pi = pi;
+		this.processEnd = processEnd;
 		this.remoteAsk = remoteAsk;
 		this.backgroundAsk = backgroundAsk;
 	}
@@ -85,6 +89,7 @@ class CircusForms implements GuiQueuePresenter {
 			return;
 		}
 		if (on) {
+			this.processEnd.watch();
 			this.shown = new AbortController();
 			this.backgroundAsk.attachGui(this);
 			this.listener?.onConnected();
@@ -96,6 +101,10 @@ class CircusForms implements GuiQueuePresenter {
 		this.backgroundAsk.closeGuiForms();
 	}
 
+	dispose(): void {
+		this.processEnd.dispose();
+	}
+
 	/** The window shows all open questions together, so a question does not wait for the one before it. */
 	provider(): ExternalAskProvider | undefined {
 		const off = this.shown?.signal;
@@ -104,6 +113,7 @@ class CircusForms implements GuiQueuePresenter {
 				id: "circus",
 				version: 1,
 				concurrent: true,
+				isLeaving: () => this.processEnd.isNear,
 				open: ({ signal }) =>
 					new Promise((_resolve, reject) => {
 						const remove = () => reject(new ExternalAskUnavailable());
@@ -153,7 +163,7 @@ class CircusForms implements GuiQueuePresenter {
 		if (flow) {
 			return this.remoteAsk.submit(flow.flowId, parsed.response);
 		}
-		// Pi stopped while the question waited.
+		// Pi stopped while the question waited: see ExternalAskLeft.
 		const validation = validateParams(request, { presentSingleAsMulti: false });
 		if (!validation.ok) {
 			return {
@@ -207,9 +217,10 @@ class CircusForms implements GuiQueuePresenter {
 export function registerCircusForms(
 	pi: CircusPi,
 	remoteAsk: RemoteAskRuntime,
-	backgroundAsk: BackgroundAskRuntime
+	backgroundAsk: BackgroundAskRuntime,
+	processEnd: ProcessEnd = new ProcessEndWatch()
 ): void {
-	const forms = new CircusForms(pi, remoteAsk, backgroundAsk);
+	const forms = new CircusForms(pi, remoteAsk, backgroundAsk, processEnd);
 	const stops = [
 		pi.events.on(CIRCUS_SWITCH_EVENT, (data) => {
 			if (Value.Check(SwitchSchema, data)) {
@@ -238,5 +249,6 @@ export function registerCircusForms(
 		for (const stop of stops) {
 			stop();
 		}
+		forms.dispose();
 	});
 }

@@ -42,6 +42,11 @@ function harness(options: { branch?: any[]; idle?: boolean } = {}) {
 	const prompts: any[] = [];
 	const errors: string[] = [];
 	const events = eventBus();
+	const processEnd = {
+		isNear: false,
+		watch: () => undefined,
+		dispose: () => undefined,
+	};
 	const pi = {
 		events,
 		registerCommand: () => undefined,
@@ -77,7 +82,7 @@ function harness(options: { branch?: any[]; idle?: boolean } = {}) {
 	const queue = createBackgroundAskRuntime(pi as never, remoteAsk);
 	registerAskTool(pi as never, remoteAsk, queue);
 	registerWaitForAnswersTool(pi as never, queue);
-	registerCircusForms(pi as never, remoteAsk, queue);
+	registerCircusForms(pi as never, remoteAsk, queue, processEnd);
 	emit("session_start", { reason: "startup" });
 	queue.restore(ctx as never);
 
@@ -87,6 +92,7 @@ function harness(options: { branch?: any[]; idle?: boolean } = {}) {
 			.map((entry) => entry.data);
 	return {
 		state,
+		processEnd,
 		messages,
 		prompts,
 		errors,
@@ -100,10 +106,10 @@ function harness(options: { branch?: any[]; idle?: boolean } = {}) {
 				type: "ask:answer",
 				data: { requestId, response },
 			}),
-		ask: (id: string, background = false) =>
+		ask: (id: string, background = false, signal?: AbortSignal) =>
 			tools
 				.get("ask_user")
-				.execute(id, { questions, background }, undefined, undefined, ctx),
+				.execute(id, { questions, background }, signal, undefined, ctx),
 		waitForAnswers: () =>
 			tools
 				.get("wait_for_answers")
@@ -242,6 +248,25 @@ test("a message of the user releases the wait and keeps the question", async () 
 	const waiting = h.waitForAnswers();
 	h.emit("input", { source: "rpc" });
 	assert.equal((await waiting).details.status, "deferred");
+	assert.deepEqual(h.open(), [requestId]);
+});
+
+test("a question stays open when Pi ends, and not when the user stops the agent", async () => {
+	const h = harness();
+	h.switchForm(true);
+	const stop = new AbortController();
+	const stopped = h.ask("stopped", false, stop.signal);
+	await h.opened(1);
+	stop.abort();
+	assert.equal((await stopped).details.cancelled, true);
+	assert.deepEqual(h.open(), []);
+
+	const end = new AbortController();
+	const left = h.ask("left", false, end.signal);
+	const [requestId] = await h.opened(1);
+	h.processEnd.isNear = true;
+	end.abort();
+	await assert.rejects(left, /question stays open/);
 	assert.deepEqual(h.open(), [requestId]);
 });
 
