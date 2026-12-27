@@ -13,10 +13,7 @@ import {
 	type AskSurfaceReservation,
 	reserveAskSurface,
 } from "./ask-surface.ts";
-import {
-	formatNonInteractiveMessage,
-	validateParams,
-} from "./ask-tool-helpers.ts";
+import { validateParams } from "./ask-tool-helpers.ts";
 import { formatQueuedAnswer } from "./background-answer.ts";
 import {
 	ASK_ANSWER_MESSAGE,
@@ -369,32 +366,6 @@ export class BackgroundAskRuntime {
 		this.guiForms.clear();
 		this.guiDraftSignatures.clear();
 		this.gui?.withdraw(flowIds);
-	}
-
-	/**
-	 * The user turned the forms off. A working agent gets each open question back and asks it in its message. An idle agent
-	 * is not woken: its questions stay open until the forms return.
-	 */
-	closeGuiForms(): void {
-		const open = [...this.guiForms];
-		this.withdrawGui();
-		if (!this.context || this.context.isIdle()) {
-			return;
-		}
-		for (const [requestId, { state }] of open) {
-			const request = this.requests.find(
-				(item) => item.requestId === requestId
-			);
-			if (request) {
-				this.complete(request, {
-					requestId,
-					error: formatNonInteractiveMessage(state),
-					...(request.parentToolCallId
-						? { parentToolCallId: request.parentToolCallId }
-						: {}),
-				});
-			}
-		}
 	}
 
 	/** Persist before returning. Background forms do not own the agent's abort signal. */

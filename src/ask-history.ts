@@ -254,34 +254,6 @@ export function selectAskHistory(
 	return records.filter((record) => selected.has(record));
 }
 
-/** The request with this identity, unless the entries have its outcome. */
-export function findOpenHistoryRequest(
-	entries: readonly SessionEntry[],
-	requestId: string
-): HistoryRequest | undefined {
-	let request: HistoryRequest | undefined;
-	for (const entry of entries) {
-		if (entry.type !== "custom") {
-			continue;
-		}
-		if (
-			entry.customType === COMPLETION_ENTRY &&
-			Value.Check(HistoryCompletionSchema, entry.data) &&
-			entry.data.requestId === requestId
-		) {
-			return;
-		}
-		if (
-			entry.customType === REQUEST_ENTRY &&
-			Value.Check(HistoryRequestSchema, entry.data) &&
-			entry.data.requestId === requestId
-		) {
-			request = entry.data;
-		}
-	}
-	return request;
-}
-
 /** Recover the original journal identity when an interrupted tool request is reopened. */
 export function findPendingHistoryRequest(
 	branch: readonly SessionEntry[],

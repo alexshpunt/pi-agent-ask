@@ -54,25 +54,11 @@ A small indicator below the editor shows how many questions belong to unfinished
 
 Press `Esc` in the question panel or run `/ask-defer` to put all questions aside. The queue and drafts stay saved; `/ask-queue` reopens them. Press `D` on a question to skip just that question. Cancelling a background form cancels that question, not the agent.
 
+In Circus, a GUI for agents, the agent asks in the text of its answer, and Circus shows the form. There `ask_user` tells the agent to do so.
+
 If Plannotator is installed and its Inbox is on, each form also appears in the local Inbox. Answer in either place; the first submission closes the other view. Inbox cards are grouped under the repository's main checkout, including questions from its worktrees. No Inbox tool is added to the agent.
 
 On Review, highlight Submit or Cancel and press `n` to add a text comment. Enter saves it; then confirm the action. A commented cancellation reaches the agent as a cancellation, not approval.
-
-In Circus, a GUI for agents, a row above the message field opens the questions in the side panel. Each question stands below its context, and you can drag the line between them. Choose with the keys 1–9, mark a question as not needed with 0, and go on with Enter. A text or a picture next to a chosen option goes to the agent as a note. The last page lists all answers, and one button sends them.
-
-An agent can also ask in the text of its answer. This needs no tool, so it works with every agent in Circus:
-
-````md
-```question
-Where do we keep the drafts?
-- In the host | one place for all windows (recommended)
-- In the page | as now
-```
-````
-
-With `- [ ] In the host` the user can choose several options. Without options the user types the answer. Your answers go to the agent as your next message. Circus tells Pi, Codex and Claude Code about these blocks, so there is nothing to set up for them.
-
-An open question stays after you close the window, and your answer starts an agent that sleeps. Settings → Extensions turns the form off; the agent then asks in an ordinary message.
 
 The agent can call `wait_for_answers` to wait for your answers. Hiding the panel or sending a normal message releases that wait without cancelling the questions.
 

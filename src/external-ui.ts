@@ -34,34 +34,10 @@ export interface ExternalAskRequest {
 
 /** A bridge offers this only after verifying that its UI is connected and supported. */
 export interface ExternalAskProvider {
-	/** The UI shows several forms together, so a form does not wait until the one before it closes. */
-	concurrent?: boolean;
 	id: string;
-	/** Whether this process is about to end and the UI takes the answer later. Then an abort does not cancel the form. */
-	isLeaving?(): boolean;
-	/**
-	 * Wait for an explicit answer/cancel; rejection is a UI failure, not cancellation. Reject with
-	 * `ExternalAskUnavailable` when the UI goes away: the agent then asks the user in its message.
-	 */
+	/** Wait for an explicit answer/cancel; rejection is a UI failure, not cancellation. */
 	open(request: ExternalAskRequest): Promise<unknown>;
 	version: 1;
-}
-
-export class ExternalAskUnavailable extends Error {
-	constructor() {
-		super("The question form is not available any more.");
-		this.name = "ExternalAskUnavailable";
-	}
-}
-
-/** The process ends while the form waits. The request gets no outcome, so it stays open. */
-export class ExternalAskLeft extends Error {
-	constructor() {
-		super(
-			"Pi stopped before the user answered. The question stays open, and the answer arrives later as a message of the user."
-		);
-		this.name = "ExternalAskLeft";
-	}
 }
 
 /** First supported provider wins. Late or unsupported connections return false. */
@@ -147,9 +123,7 @@ interface ExternalAskFlow {
 
 /** Wait once, validate with the shared remote-answer rules, and release the UI on exit. */
 export function runExternalAskFlow(input: ExternalAskFlow): Promise<AskResult> {
-	return input.provider.concurrent
-		? waitForExternalAnswer(input)
-		: withAskSurface(input.signal, () => waitForExternalAnswer(input));
+	return withAskSurface(input.signal, () => waitForExternalAnswer(input));
 }
 
 async function waitForExternalAnswer(
@@ -196,10 +170,7 @@ async function waitForExternalAnswer(
 			rejectResult?.(error);
 		}
 	};
-	const abort = () =>
-		input.provider.isLeaving?.()
-			? fail(new ExternalAskLeft())
-			: finish({ ...toAskResult(input.state), cancelled: true });
+	const abort = () => finish({ ...toAskResult(input.state), cancelled: true });
 	input.signal?.addEventListener("abort", abort, { once: true });
 	try {
 		if (input.signal?.aborted) {
