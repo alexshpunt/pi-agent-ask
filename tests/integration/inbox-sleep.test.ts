@@ -90,7 +90,7 @@ describe("Plannotator Inbox integration", {
 		let inboxStarted = false;
 		let address: string | undefined;
 		const hc = async (...args: string[]) => {
-			const result = await exec("hc", ["--json", ...args], {
+			const result = await exec("circus", ["--json", ...args], {
 				env,
 				timeout: 15_000,
 			});
@@ -204,7 +204,7 @@ describe("Plannotator Inbox integration", {
 			// The pending form is deferred, not answered, so Herdr may sleep an idle tab.
 			await until("question panel", async () => {
 				const { stdout } = await exec(
-					"hc",
+					"circus",
 					["read", address as string, "--lines", "0"],
 					{ env, timeout: 5000 }
 				);
@@ -263,7 +263,7 @@ describe("Plannotator Inbox integration", {
 			);
 		} catch (error) {
 			const screen = address
-				? await exec("hc", ["read", address, "--lines", "60"], {
+				? await exec("circus", ["read", address, "--lines", "60"], {
 						env,
 						timeout: 5000,
 					})

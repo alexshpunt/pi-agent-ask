@@ -440,7 +440,7 @@ async function agentOf(ctx: ExtensionContext): Promise<string> {
 	const id = process.env.HC_TERMINAL_ID;
 	if (id) {
 		try {
-			const result = await exec("hc", ["get", id, "--json"], {
+			const result = await exec("circus", ["get", id, "--json"], {
 				timeout: 1000,
 				maxBuffer: 2 * 1024 * 1024,
 			});

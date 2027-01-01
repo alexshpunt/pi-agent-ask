@@ -23,7 +23,7 @@ if (process.env.ASK_HERDR_RESUME_SESSION) {
 }
 const result = JSON.parse(
 	execFileSync(
-		"hc",
+		"circus",
 		[
 			"run",
 			"--json",

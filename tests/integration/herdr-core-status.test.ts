@@ -26,7 +26,7 @@ test("Herdr core receives OSC 7501 from real Pi custom question panels", {
 		process.env.ASK_HERDR_CORE_TEST !== "1" &&
 		"Requires local Herdr core and Pi with terminal.setProgramStatus",
 }, async (t) => {
-	await exec("hc", ["server", "status"]);
+	await exec("circus", ["server", "status"]);
 	const directory = await mkdtemp(path.join(tmpdir(), "ask-herdr-core-"));
 	const addressFile = path.join(directory, "terminal");
 	const environment: NodeJS.ProcessEnv = {};
@@ -92,8 +92,8 @@ test("Herdr core receives OSC 7501 from real Pi custom question panels", {
 		assert.notEqual(stats.status, "blocked");
 		t.diagnostic(JSON.stringify(stats));
 		const firstAddress = await readFile(addressFile, "utf8");
-		await exec("hc", ["kill", firstAddress]);
-		await exec("hc", ["rm", firstAddress]);
+		await exec("circus", ["kill", firstAddress]);
+		await exec("circus", ["rm", firstAddress]);
 		const foreground = await run(
 			"herdr-core-foreground-status",
 			herdrForegroundConversation
@@ -117,8 +117,8 @@ test("Herdr core receives OSC 7501 from real Pi custom question panels", {
 		assert.notEqual(foregroundStats.status, "blocked");
 		t.diagnostic(JSON.stringify(foregroundStats));
 		const foregroundAddress = await readFile(addressFile, "utf8");
-		await exec("hc", ["kill", foregroundAddress]);
-		await exec("hc", ["rm", foregroundAddress]);
+		await exec("circus", ["kill", foregroundAddress]);
+		await exec("circus", ["rm", foregroundAddress]);
 		const compaction = await run(
 			"herdr-core-compaction-status",
 			herdrCompactionConversation
@@ -138,8 +138,8 @@ test("Herdr core receives OSC 7501 from real Pi custom question panels", {
 	} finally {
 		const address = await readFile(addressFile, "utf8").catch(() => undefined);
 		if (address) {
-			await exec("hc", ["kill", address]);
-			await exec("hc", ["rm", address]);
+			await exec("circus", ["kill", address]);
+			await exec("circus", ["rm", address]);
 		}
 		await rm(directory, { recursive: true, force: true });
 	}

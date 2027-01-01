@@ -16,7 +16,7 @@ const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 25));
 async function readStatus(): Promise<string> {
 	if (process.env.ASK_HERDR_CORE === "1") {
 		const { stdout } = await exec(
-			"hc",
+			"circus",
 			["get", process.env.HC_TERMINAL_ID ?? "", "--json"],
 			{ timeout: 5000 }
 		);
